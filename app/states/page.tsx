@@ -2,10 +2,14 @@
 
 import React from "react";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { Icon } from "@iconify/react";
 import { Button, StatusBadge } from "@/app/components/ui";
 
 export default function UIStatesPage() {
+  if (process.env.NODE_ENV === "production") {
+    notFound();
+  }
   return (
     <div>
       <div className="mb-6">

@@ -7,7 +7,7 @@ import { Icon } from "@iconify/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { useProfile } from "@/app/lib/queries";
-import { Modal } from "@/app/components/ui";
+import { Button, Modal } from "@/app/components/ui";
 import { CommandPalette } from "@/app/components/CommandPalette";
 
 const pageTitles: Record<string, string> = {
@@ -54,6 +54,8 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [logoutModalOpen, setLogoutModalOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const { user, supabase } = useAuth();
@@ -66,10 +68,16 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
     : profile?.full_name?.split(" ")[0] || user?.email?.split("@")[0] || "";
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
-    queryClient.clear();
-    router.push("/login");
-    router.refresh();
+    setIsLoggingOut(true);
+    try {
+      await supabase.auth.signOut();
+      queryClient.clear();
+      setLogoutModalOpen(false);
+      router.push("/login");
+      router.refresh();
+    } finally {
+      setIsLoggingOut(false);
+    }
   };
 
   const toggleSidebar = useCallback(() => {
@@ -257,7 +265,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
 
           <button
             type="button"
-            onClick={handleLogout}
+            onClick={() => setLogoutModalOpen(true)}
             title={sidebarCollapsed ? "Logout" : undefined}
             aria-label={sidebarCollapsed ? "Logout" : undefined}
             className={`flex items-center rounded-lg py-2 text-[13px] font-medium text-gray-500 hover:bg-red-50 hover:text-red-400 transition-colors duration-150 w-full cursor-pointer ${
@@ -358,7 +366,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
             <button
               onClick={() => {
                 setMobileMenuOpen(false);
-                handleLogout();
+                setLogoutModalOpen(true);
               }}
               className="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm font-medium text-red-400 hover:bg-red-50 cursor-pointer"
             >
@@ -414,6 +422,44 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
               </div>
             </div>
           ))}
+        </div>
+      </Modal>
+
+      <Modal
+        isOpen={logoutModalOpen}
+        onClose={() => {
+          if (!isLoggingOut) setLogoutModalOpen(false);
+        }}
+        title="Confirm Logout"
+        maxWidth="sm"
+      >
+        <div className="text-center py-2">
+          <div className="w-12 h-12 rounded-full bg-red-50 text-red-400 flex items-center justify-center mx-auto mb-3">
+            <Icon icon="solar:logout-3-bold-duotone" className="text-2xl" aria-hidden="true" />
+          </div>
+          <p className="text-sm text-gray-600">
+            Apakah kamu yakin ingin keluar dari akun ini?
+          </p>
+          <div className="flex gap-2.5 mt-5">
+            <Button
+              type="button"
+              variant="secondary"
+              className="flex-1"
+              disabled={isLoggingOut}
+              onClick={() => setLogoutModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              className="flex-1"
+              isLoading={isLoggingOut}
+              onClick={handleLogout}
+            >
+              Logout
+            </Button>
+          </div>
         </div>
       </Modal>
     </div>
