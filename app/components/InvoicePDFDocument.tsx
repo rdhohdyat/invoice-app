@@ -10,6 +10,7 @@ import {
 
 export interface InvoicePDFData {
   number: string;
+  projectName?: string;
   status: string;
   date: string;
   dueDate: string;
@@ -211,6 +212,11 @@ export const InvoicePDFDocument: React.FC<{ data: InvoicePDFData }> = ({ data })
         <View>
           <Text style={styles.invoiceTitle}>INVOICE</Text>
           <Text style={styles.invoiceNumber}>{data.number}</Text>
+          {data.projectName ? (
+            <Text style={[styles.invoiceNumber, { marginTop: 3, color: "#132920" }]}>
+              Project: {data.projectName}
+            </Text>
+          ) : null}
           <View style={styles.statusBadge}>
             <Text>{data.status.toUpperCase()}</Text>
           </View>

@@ -63,6 +63,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
 
     return {
       number: inv.number,
+      projectName: inv.project_name || undefined,
       status: inv.status,
       date: inv.date,
       dueDate: inv.due_date,

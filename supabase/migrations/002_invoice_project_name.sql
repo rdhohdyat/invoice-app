@@ -1,0 +1,123 @@
+-- =================================================
+-- 002: Optional Project Name on Invoices & Tax Guard
+-- =================================================
+
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS project_name TEXT;
+
+CREATE OR REPLACE FUNCTION create_invoice_with_items(p_invoice JSONB, p_items JSONB)
+RETURNS invoices
+LANGUAGE plpgsql
+SECURITY INVOKER
+AS $$
+DECLARE
+  v_user UUID := auth.uid();
+  v_date DATE := (p_invoice->>'date')::DATE;
+  v_year INT := EXTRACT(YEAR FROM (p_invoice->>'date')::DATE);
+  v_discount NUMERIC := GREATEST(COALESCE((p_invoice->>'discount')::NUMERIC, 0), 0);
+  v_tax_rate NUMERIC := GREATEST(COALESCE((p_invoice->>'tax_rate')::NUMERIC, 0), 0);
+  v_project_name TEXT := NULLIF(TRIM(COALESCE(p_invoice->>'project_name', '')), '');
+  v_subtotal NUMERIC;
+  v_tax NUMERIC;
+  v_seq INT;
+  v_inv invoices;
+BEGIN
+  IF v_user IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM clients WHERE id = (p_invoice->>'client_id')::UUID AND user_id = v_user
+  ) THEN
+    RAISE EXCEPTION 'Client tidak ditemukan';
+  END IF;
+
+  v_subtotal := invoice_items_subtotal(p_items);
+  v_tax := ROUND(GREATEST(0, v_subtotal - v_discount) * v_tax_rate / 100);
+
+  INSERT INTO invoice_counters (user_id, year, last_value)
+  VALUES (v_user, v_year, 1)
+  ON CONFLICT (user_id, year) DO UPDATE SET last_value = invoice_counters.last_value + 1
+  RETURNING last_value INTO v_seq;
+
+  INSERT INTO invoices (
+    user_id, client_id, project_name, number, status, date, due_date,
+    subtotal, discount, tax_rate, tax, total,
+    bank_name, account_number, account_holder, notes
+  ) VALUES (
+    v_user,
+    (p_invoice->>'client_id')::UUID,
+    v_project_name,
+    'INV-' || v_year || '-' || LPAD(v_seq::TEXT, 4, '0'),
+    COALESCE(p_invoice->>'status', 'draft'),
+    v_date,
+    (p_invoice->>'due_date')::DATE,
+    v_subtotal, v_discount, v_tax_rate, v_tax,
+    GREATEST(0, v_subtotal - v_discount + v_tax),
+    p_invoice->>'bank_name', p_invoice->>'account_number', p_invoice->>'account_holder',
+    p_invoice->>'notes'
+  )
+  RETURNING * INTO v_inv;
+
+  INSERT INTO invoice_items (invoice_id, description, quantity, price)
+  SELECT v_inv.id, TRIM(i->>'description'), (i->>'quantity')::NUMERIC, (i->>'price')::NUMERIC
+  FROM jsonb_array_elements(p_items) i;
+
+  RETURN v_inv;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION update_invoice_with_items(p_invoice_id UUID, p_invoice JSONB, p_items JSONB)
+RETURNS invoices
+LANGUAGE plpgsql
+SECURITY INVOKER
+AS $$
+DECLARE
+  v_user UUID := auth.uid();
+  v_discount NUMERIC := GREATEST(COALESCE((p_invoice->>'discount')::NUMERIC, 0), 0);
+  v_tax_rate NUMERIC := GREATEST(COALESCE((p_invoice->>'tax_rate')::NUMERIC, 0), 0);
+  v_project_name TEXT := NULLIF(TRIM(COALESCE(p_invoice->>'project_name', '')), '');
+  v_subtotal NUMERIC;
+  v_tax NUMERIC;
+  v_inv invoices;
+BEGIN
+  IF v_user IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM invoices WHERE id = p_invoice_id AND user_id = v_user) THEN
+    RAISE EXCEPTION 'Invoice tidak ditemukan';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM clients WHERE id = (p_invoice->>'client_id')::UUID AND user_id = v_user
+  ) THEN
+    RAISE EXCEPTION 'Client tidak ditemukan';
+  END IF;
+
+  v_subtotal := invoice_items_subtotal(p_items);
+  v_tax := ROUND(GREATEST(0, v_subtotal - v_discount) * v_tax_rate / 100);
+
+  UPDATE invoices SET
+    client_id = (p_invoice->>'client_id')::UUID,
+    project_name = v_project_name,
+    status = COALESCE(p_invoice->>'status', status),
+    date = (p_invoice->>'date')::DATE,
+    due_date = (p_invoice->>'due_date')::DATE,
+    subtotal = v_subtotal,
+    discount = v_discount,
+    tax_rate = v_tax_rate,
+    tax = v_tax,
+    total = GREATEST(0, v_subtotal - v_discount + v_tax),
+    bank_name = p_invoice->>'bank_name',
+    account_number = p_invoice->>'account_number',
+    account_holder = p_invoice->>'account_holder',
+    notes = p_invoice->>'notes'
+  WHERE id = p_invoice_id
+  RETURNING * INTO v_inv;
+
+  DELETE FROM invoice_items WHERE invoice_id = p_invoice_id;
+
+  INSERT INTO invoice_items (invoice_id, description, quantity, price)
+  SELECT p_invoice_id, TRIM(i->>'description'), (i->>'quantity')::NUMERIC, (i->>'price')::NUMERIC
+  FROM jsonb_array_elements(p_items) i;
+
+  RETURN v_inv;
+END;
+$$;

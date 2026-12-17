@@ -14,6 +14,7 @@ import { InvoiceStatus } from "@/app/lib/types";
 export interface InvoiceDisplayItem {
   id: string;
   number: string;
+  projectName: string | null;
   clientName: string;
   date: string;
   dueDate: string;
@@ -58,6 +59,7 @@ export default function InvoicesPage() {
     return rawInvoices.map((inv) => ({
       id: inv.id,
       number: inv.number,
+      projectName: inv.project_name || null,
       clientName: inv.clients?.name || inv.clients?.company || "Unspecified Client",
       date: inv.date,
       dueDate: inv.due_date,
@@ -112,10 +114,12 @@ export default function InvoicesPage() {
   };
 
   const filteredInvoices = useMemo(() => {
+    const q = searchQuery.toLowerCase();
     return invoices.filter((inv) => {
       const matchesSearch =
-        inv.number.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        inv.clientName.toLowerCase().includes(searchQuery.toLowerCase());
+        inv.number.toLowerCase().includes(q) ||
+        (inv.projectName || "").toLowerCase().includes(q) ||
+        inv.clientName.toLowerCase().includes(q);
       const matchesFilter =
         filterStatus === "All" || inv.status.toLowerCase() === filterStatus.toLowerCase();
       return matchesSearch && matchesFilter;
@@ -273,7 +277,7 @@ export default function InvoicesPage() {
                     {(
                       [
                         { field: "number", label: "Invoice" },
-                        { field: null, label: "Client" },
+                        { field: null, label: "Project" },
                         { field: "date", label: "Date" },
                         { field: "dueDate", label: "Due Date" },
                         { field: "amount", label: "Amount" },
@@ -346,7 +350,9 @@ export default function InvoicesPage() {
                             {inv.number}
                           </Link>
                         </td>
-                        <td className="px-4 py-3 md:py-2 text-gray-600">{inv.clientName}</td>
+                        <td className={`px-4 py-3 md:py-2 ${inv.projectName ? "text-gray-700" : "text-gray-400"}`}>
+                          {inv.projectName || "-"}
+                        </td>
                         <td className="px-4 py-3 md:py-2 text-gray-500 whitespace-nowrap">{inv.date}</td>
                         <td className="px-4 py-3 md:py-2 text-gray-500 whitespace-nowrap">{inv.dueDate}</td>
                         <td className="px-4 py-3 md:py-2 text-gray-800 font-medium whitespace-nowrap">

@@ -42,6 +42,7 @@ export default function CreateInvoicePage() {
 
   // Form states
   const [selectedClientId, setSelectedClientId] = useState<string>("");
+  const [projectName, setProjectName] = useState<string>("");
   const [date, setDate] = useState<string>(new Date().toISOString().split("T")[0]);
   const [dueDate, setDueDate] = useState<string>(
     new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split("T")[0]
@@ -79,12 +80,13 @@ export default function CreateInvoicePage() {
 
   // Item calculations
   const subtotal = items.reduce((acc, item) => acc + item.quantity * item.price, 0);
-  const taxAmount = Math.round(((subtotal - discount) * taxRate) / 100);
+  const taxAmount = Math.round((Math.max(0, subtotal - discount) * taxRate) / 100);
   const total = Math.max(0, subtotal - discount + taxAmount);
 
   const selectedClient = clients.find((c) => c.id === selectedClientId);
   const previewData: InvoicePDFData = {
     number: "DRAFT (Auto)",
+    projectName: projectName.trim() || undefined,
     status: "draft",
     date,
     dueDate,
@@ -145,6 +147,7 @@ export default function CreateInvoicePage() {
     const { data, error } = await supabase.rpc("create_invoice_with_items", {
       p_invoice: {
         client_id: selectedClientId,
+        project_name: projectName.trim() || null,
         status,
         date,
         due_date: dueDate,
@@ -282,6 +285,16 @@ export default function CreateInvoicePage() {
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-gray-500 mb-1.5">Project Name (Optional)</label>
+                <input
+                  type="text"
+                  value={projectName}
+                  onChange={(e) => setProjectName(e.target.value)}
+                  placeholder="e.g. Company Profile Website"
+                  className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200 placeholder:text-gray-300"
                 />
               </div>
             </div>

@@ -38,6 +38,7 @@ export interface Invoice {
   id: string;
   user_id: string;
   client_id: string | null;
+  project_name: string | null;
   number: string;
   status: InvoiceStatus;
   date: string;

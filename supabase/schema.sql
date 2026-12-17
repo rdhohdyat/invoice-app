@@ -133,6 +133,7 @@ CREATE POLICY "Users can delete invoice items" ON invoice_items FOR DELETE
 -- =================================================
 
 ALTER TABLE invoices ADD COLUMN IF NOT EXISTS tax_rate NUMERIC NOT NULL DEFAULT 0;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS project_name TEXT;
 
 DO $$
 BEGIN
@@ -197,6 +198,7 @@ DECLARE
   v_year INT := EXTRACT(YEAR FROM (p_invoice->>'date')::DATE);
   v_discount NUMERIC := GREATEST(COALESCE((p_invoice->>'discount')::NUMERIC, 0), 0);
   v_tax_rate NUMERIC := GREATEST(COALESCE((p_invoice->>'tax_rate')::NUMERIC, 0), 0);
+  v_project_name TEXT := NULLIF(TRIM(COALESCE(p_invoice->>'project_name', '')), '');
   v_subtotal NUMERIC;
   v_tax NUMERIC;
   v_seq INT;
@@ -212,7 +214,7 @@ BEGIN
   END IF;
 
   v_subtotal := invoice_items_subtotal(p_items);
-  v_tax := ROUND((v_subtotal - v_discount) * v_tax_rate / 100);
+  v_tax := ROUND(GREATEST(0, v_subtotal - v_discount) * v_tax_rate / 100);
 
   INSERT INTO invoice_counters (user_id, year, last_value)
   VALUES (v_user, v_year, 1)
@@ -220,12 +222,13 @@ BEGIN
   RETURNING last_value INTO v_seq;
 
   INSERT INTO invoices (
-    user_id, client_id, number, status, date, due_date,
+    user_id, client_id, project_name, number, status, date, due_date,
     subtotal, discount, tax_rate, tax, total,
     bank_name, account_number, account_holder, notes
   ) VALUES (
     v_user,
     (p_invoice->>'client_id')::UUID,
+    v_project_name,
     'INV-' || v_year || '-' || LPAD(v_seq::TEXT, 4, '0'),
     COALESCE(p_invoice->>'status', 'draft'),
     v_date,
@@ -254,6 +257,7 @@ DECLARE
   v_user UUID := auth.uid();
   v_discount NUMERIC := GREATEST(COALESCE((p_invoice->>'discount')::NUMERIC, 0), 0);
   v_tax_rate NUMERIC := GREATEST(COALESCE((p_invoice->>'tax_rate')::NUMERIC, 0), 0);
+  v_project_name TEXT := NULLIF(TRIM(COALESCE(p_invoice->>'project_name', '')), '');
   v_subtotal NUMERIC;
   v_tax NUMERIC;
   v_inv invoices;
@@ -271,10 +275,11 @@ BEGIN
   END IF;
 
   v_subtotal := invoice_items_subtotal(p_items);
-  v_tax := ROUND((v_subtotal - v_discount) * v_tax_rate / 100);
+  v_tax := ROUND(GREATEST(0, v_subtotal - v_discount) * v_tax_rate / 100);
 
   UPDATE invoices SET
     client_id = (p_invoice->>'client_id')::UUID,
+    project_name = v_project_name,
     status = COALESCE(p_invoice->>'status', status),
     date = (p_invoice->>'date')::DATE,
     due_date = (p_invoice->>'due_date')::DATE,

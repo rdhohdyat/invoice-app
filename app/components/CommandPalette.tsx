@@ -118,9 +118,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
         const [invRes, cliRes, srvRes] = await Promise.all([
           supabase
             .from("invoices")
-            .select("id, number, total, status, clients(name, company)")
+            .select("id, number, project_name, total, status, clients(name, company)")
             .eq("user_id", user.id)
-            .ilike("number", `%${safeQuery}%`)
+            .or(`number.ilike.%${safeQuery}%,project_name.ilike.%${safeQuery}%`)
             .limit(5),
           supabase
             .from("clients")
@@ -139,11 +139,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
         const items: PaletteItem[] = [];
 
         (invRes.data || []).forEach((inv: any) => {
+          const clientLabel = inv.clients?.name || inv.clients?.company || "Unspecified Client";
           items.push({
             id: `inv-${inv.id}`,
             group: "Invoices",
             label: inv.number,
-            subtitle: inv.clients?.name || inv.clients?.company || "Unspecified Client",
+            subtitle: inv.project_name ? `${inv.project_name} · ${clientLabel}` : clientLabel,
             meta: `Rp ${(Number(inv.total) || 0).toLocaleString("id-ID")}`,
             status: inv.status,
             icon: "solar:bill-list-bold-duotone",
