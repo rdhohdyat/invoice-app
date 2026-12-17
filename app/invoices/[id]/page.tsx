@@ -15,7 +15,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
 
   const [invoiceData, setInvoiceData] = useState<InvoicePDFData | null>(null);
   const [currentStatus, setCurrentStatus] = useState<InvoiceStatus>("draft");
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "not-found" | "error">("loading");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
 
@@ -23,19 +23,18 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
   const supabase = createClient();
 
   const fetchInvoiceDetail = useCallback(async () => {
-    setLoading(true);
+    setLoadState("loading");
     setLoadError(null);
     const { data: { user } } = await supabase.auth.getUser();
 
-    // Fetch user profile info
+    // Fetch user profile info without hardcoded dummy defaults
     let profileInfo = {
-      accountHolder: "-",
-      accountNumber: "-",
-      bankName: "-",
-      companyEmail: user?.email || "-",
-      companyName: user?.email?.split("@")[0] || "Your Business",
-      companyPhone: "-",
-      companySubtitle: "Freelance Services",
+      accountHolder: "",
+      accountNumber: "",
+      bankName: "",
+      companyEmail: user?.email || "",
+      companyName: "",
+      companyPhone: "",
     };
 
     if (user) {
@@ -47,13 +46,12 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
 
       if (profile) {
         profileInfo = {
-          accountHolder: profile.account_holder || profile.full_name || "-",
-          accountNumber: profile.account_number || "-",
-          bankName: profile.bank_name || "-",
-          companyEmail: profile.email || user.email || "-",
-          companyName: profile.company_name || profile.full_name || "Your Business",
-          companyPhone: profile.phone || "-",
-          companySubtitle: "Freelance Services",
+          accountHolder: profile.account_holder || profile.full_name || "",
+          accountNumber: profile.account_number || "",
+          bankName: profile.bank_name || "",
+          companyEmail: profile.email || user.email || "",
+          companyName: profile.company_name || profile.full_name || "",
+          companyPhone: profile.phone || "",
         };
       }
     }
@@ -67,7 +65,12 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
 
     if (invErr || !inv) {
       setInvoiceData(null);
-      setLoadError(invErr?.message || "Invoice not found.");
+      if (invErr?.code === "PGRST116" || (!invErr && !inv)) {
+        setLoadState("not-found");
+      } else {
+        setLoadError(invErr?.message || "Unknown error");
+        setLoadState("error");
+      }
     } else {
       setCurrentStatus(inv.status as InvoiceStatus);
       const itemsMapped = (inv.invoice_items || []).map((it: { description: string; price: number; quantity: number }) => ({
@@ -95,8 +98,8 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
         total: Number(inv.total) || 0,
         notes: inv.notes || "Thank you for your business.",
       });
+      setLoadState("ready");
     }
-    setLoading(false);
   }, [invoiceId, supabase]);
 
   useEffect(() => {
@@ -149,7 +152,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     window.print();
   };
 
-  if (loading) {
+  if (loadState === "loading") {
     return (
       <div className="p-12 text-center">
         <div className="inline-block w-6 h-6 border-2 border-brand-600 border-t-transparent rounded-full animate-spin"></div>
@@ -158,27 +161,45 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     );
   }
 
-  if (!invoiceData) {
+  if (loadState === "not-found") {
     return (
       <div className="bg-surface border border-gray-100 rounded-xl2 p-12 text-center max-w-md mx-auto">
+        <div className="w-12 h-12 rounded-full bg-gray-100 text-gray-400 flex items-center justify-center mx-auto mb-3">
+          <Icon icon="solar:document-text-linear" className="text-2xl" />
+        </div>
+        <h2 className="font-semibold text-gray-900 text-sm">Invoice tidak ditemukan.</h2>
+        <p className="text-xs text-gray-400 mt-1 mb-4">
+          Invoice ini mungkin telah dihapus atau link tidak valid.
+        </p>
+        <Link href="/invoices">
+          <Button variant="secondary" size="sm">Kembali ke Invoices</Button>
+        </Link>
+      </div>
+    );
+  }
+
+  if (loadState === "error" || !invoiceData) {
+    return (
+      <div role="alert" className="bg-surface border border-gray-100 rounded-xl2 p-12 text-center max-w-md mx-auto">
         <div className="w-12 h-12 rounded-full bg-red-50 text-red-400 flex items-center justify-center mx-auto mb-3">
           <Icon icon="solar:danger-triangle-bold" className="text-2xl" />
         </div>
-        <h2 className="font-semibold text-gray-900 text-sm">Invoice not found</h2>
-        <p className="text-xs text-gray-400 mt-1 mb-4">
-          {loadError || "This invoice may have been deleted or you do not have access."}
-        </p>
-        <div className="flex justify-center gap-2">
+        <h2 className="font-semibold text-gray-900 text-sm">
+          Gagal memuat invoice: {loadError || "Terjadi kesalahan"}
+        </h2>
+        <div className="flex justify-center gap-2 mt-4">
           <Link href="/invoices">
-            <Button variant="secondary" size="sm">Back to Invoices</Button>
+            <Button variant="secondary" size="sm">Kembali ke Invoices</Button>
           </Link>
           <Button variant="primary" size="sm" onClick={fetchInvoiceDetail}>
-            Try again
+            Coba lagi
           </Button>
         </div>
       </div>
     );
   }
+
+  const hasPaymentInfo = !!(invoiceData.bankName && invoiceData.accountNumber && invoiceData.accountHolder);
 
   return (
     <div>
@@ -219,21 +240,37 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
         </div>
       </div>
 
+      {/* Missing payment info warning (never printed) */}
+      {!hasPaymentInfo && (
+        <div
+          role="alert"
+          className="max-w-3xl mx-auto mb-4 flex items-center justify-between gap-3 rounded-xl2 border border-amber-800/60 bg-amber-50 px-4 py-3 text-xs text-amber-300 print:hidden"
+        >
+          <span>
+            Rekening pembayaran belum diisi. Lengkapi di{" "}
+            <Link href="/settings" className="font-semibold underline hover:text-amber-200">
+              Settings &rarr; Payment
+            </Link>{" "}
+            sebelum mengirim invoice ini.
+          </span>
+        </div>
+      )}
+
       {/* On-screen Preview Card */}
       <div className="bg-surface border border-gray-100 rounded-xl2 shadow-card p-6 sm:p-10 max-w-3xl mx-auto print:shadow-none print:border-none print:p-0">
         <div className="flex flex-col sm:flex-row sm:justify-between gap-6 mb-10">
           <div>
             <div className="flex items-center gap-3 mb-3">
-              <img src="/logo.png" alt="Ridho Hidayat Logo" className="w-10 h-10 object-contain rounded" />
-              <span className="font-semibold text-gray-900 text-lg">{invoiceData.companyName}</span>
+              <img src="/logo.png" alt={invoiceData.companyName || "Business Logo"} className="w-10 h-10 object-contain rounded" />
+              <span className="font-semibold text-gray-900 text-lg">{invoiceData.companyName || "-"}</span>
             </div>
-            <p className="text-xs text-gray-400 leading-relaxed">
-              {invoiceData.companySubtitle}
-              <br />
-              {invoiceData.companyEmail}
-              <br />
-              {invoiceData.companyPhone}
-            </p>
+            {(invoiceData.companyEmail || invoiceData.companyPhone) && (
+              <p className="text-xs text-gray-400 leading-relaxed">
+                {invoiceData.companyEmail}
+                {invoiceData.companyEmail && invoiceData.companyPhone ? <br /> : null}
+                {invoiceData.companyPhone}
+              </p>
+            )}
           </div>
           <div className="sm:text-right">
             <h2 className="text-2xl font-semibold text-gray-900 tracking-wide">INVOICE</h2>
@@ -308,14 +345,16 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-6 border-t border-dashed border-gray-200">
-          <div>
-            <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">
-              Payment Information
-            </p>
-            <p className="text-sm text-gray-700">{invoiceData.bankName}</p>
-            <p className="text-sm text-gray-700">{invoiceData.accountNumber}</p>
-            <p className="text-sm text-gray-700">{invoiceData.accountHolder}</p>
-          </div>
+          {hasPaymentInfo && (
+            <div>
+              <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">
+                Payment Information
+              </p>
+              <p className="text-sm text-gray-700">{invoiceData.bankName}</p>
+              <p className="text-sm text-gray-700">{invoiceData.accountNumber}</p>
+              <p className="text-sm text-gray-700">{invoiceData.accountHolder}</p>
+            </div>
+          )}
           <div>
             <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Notes</p>
             <p className="text-sm text-gray-500">{invoiceData.notes}</p>

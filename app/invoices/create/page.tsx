@@ -26,7 +26,6 @@ export default function CreateInvoicePage() {
   const [saving, setSaving] = useState<boolean>(false);
 
   // Form states
-  const [invoiceNumber] = useState<string>(`INV-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 900) + 100)}`);
   const [selectedClientId, setSelectedClientId] = useState<string>("");
   const [date, setDate] = useState<string>(new Date().toISOString().split("T")[0]);
   const [dueDate, setDueDate] = useState<string>(
@@ -108,57 +107,31 @@ export default function CreateInvoicePage() {
     }
 
     setSaving(true);
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      showToast("Sesi berakhir, silakan login kembali.", "error");
-      setSaving(false);
-      return;
-    }
 
-    // 1. Insert Invoice Record
-    const { data: invoiceData, error: invoiceErr } = await supabase
-      .from("invoices")
-      .insert({
-        user_id: user.id,
+    const { data, error } = await supabase.rpc("create_invoice_with_items", {
+      p_invoice: {
         client_id: selectedClientId,
-        number: invoiceNumber,
         status,
         date,
         due_date: dueDate,
-        subtotal,
         discount,
-        tax: taxAmount,
-        total,
+        tax_rate: taxRate,
         bank_name: bankName,
         account_number: accountNumber,
         account_holder: accountHolder,
         notes,
-      })
-      .select("id")
-      .single();
+      },
+      p_items: items.map(({ description, quantity, price }) => ({ description, quantity, price })),
+    });
 
-    if (invoiceErr || !invoiceData) {
-      showToast(invoiceErr?.message || "Gagal membuat invoice.", "error");
+    if (error || !data) {
+      showToast(error?.message || "Gagal membuat invoice.", "error");
       setSaving(false);
       return;
     }
 
-    // 2. Insert Invoice Items
-    const invoiceItemsData = items.map((item) => ({
-      invoice_id: invoiceData.id,
-      description: item.description,
-      quantity: item.quantity,
-      price: item.price,
-    }));
-
-    const { error: itemsErr } = await supabase.from("invoice_items").insert(invoiceItemsData);
-
-    if (itemsErr) {
-      showToast(itemsErr.message || "Gagal menyimpan detail item invoice.", "error");
-    } else {
-      showToast(`Invoice ${invoiceNumber} berhasil dibuat!`, "success");
-      router.push(`/invoices/${invoiceData.id}`);
-    }
+    showToast(`Invoice ${data.number} berhasil dibuat!`, "success");
+    router.push(`/invoices/${data.id}`);
     setSaving(false);
   };
 
@@ -204,9 +177,9 @@ export default function CreateInvoicePage() {
                 <label className="block text-xs font-medium text-gray-500 mb-1.5">Invoice Number</label>
                 <input
                   type="text"
-                  value={invoiceNumber}
-                  readOnly
-                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-gray-50 text-gray-500 font-mono"
+                  value="Dibuat otomatis saat disimpan"
+                  disabled
+                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-gray-50 text-gray-400"
                 />
               </div>
               <div>

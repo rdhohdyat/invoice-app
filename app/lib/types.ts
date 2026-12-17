@@ -44,6 +44,7 @@ export interface Invoice {
   due_date: string;
   subtotal: number;
   discount: number;
+  tax_rate: number;
   tax: number;
   total: number;
   bank_name?: string | null;
