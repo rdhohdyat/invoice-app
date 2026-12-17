@@ -1,111 +1,86 @@
 "use client";
 
-import React, { use, useCallback, useEffect, useState } from "react";
+import React, { use, useMemo, useState } from "react";
 import Link from "next/link";
+import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@iconify/react";
 import { Button, useToast } from "@/app/components/ui";
 import { pdf } from "@react-pdf/renderer";
 import { InvoicePDFData, InvoicePDFDocument } from "@/app/components/InvoicePDFDocument";
 import { InvoicePreviewCard } from "@/app/components/InvoicePreviewCard";
-import { createClient } from "@/utils/supabase/client";
+import { useAuth } from "@/app/providers/AuthProvider";
+import { queryKeys, useInvoiceDetail, useProfile } from "@/app/lib/queries";
 import { InvoiceStatus } from "@/app/lib/types";
 
 export default function InvoiceDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
   const invoiceId = resolvedParams.id;
 
-  const [invoiceData, setInvoiceData] = useState<InvoicePDFData | null>(null);
-  const [currentStatus, setCurrentStatus] = useState<InvoiceStatus>("draft");
-  const [loadState, setLoadState] = useState<"loading" | "ready" | "not-found" | "error">("loading");
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const { user, loading: authLoading, supabase } = useAuth();
+  const { data: profile } = useProfile();
+  const {
+    data: inv,
+    isLoading: invoiceLoading,
+    error: invoiceError,
+    refetch: refetchInvoice,
+  } = useInvoiceDetail(invoiceId);
+
   const [isExporting, setIsExporting] = useState(false);
-
   const { showToast } = useToast();
-  const supabase = createClient();
 
-  const fetchInvoiceDetail = useCallback(async () => {
-    setLoadState("loading");
-    setLoadError(null);
-    const { data: { user } } = await supabase.auth.getUser();
+  const loadState: "loading" | "ready" | "not-found" | "error" =
+    authLoading || (invoiceLoading && inv === undefined)
+      ? "loading"
+      : invoiceError
+        ? "error"
+        : !inv
+          ? "not-found"
+          : "ready";
 
-    // Fetch user profile info without hardcoded dummy defaults
-    let profileInfo = {
-      accountHolder: "",
-      accountNumber: "",
-      bankName: "",
-      companyEmail: user?.email || "",
-      companyName: "",
-      companyPhone: "",
+  const loadError = invoiceError ? (invoiceError as Error).message || "Unknown error" : null;
+  const currentStatus: InvoiceStatus = (inv?.status as InvoiceStatus) || "draft";
+
+  const invoiceData = useMemo<InvoicePDFData | null>(() => {
+    if (!inv) return null;
+
+    const profileInfo = {
+      accountHolder: profile?.account_holder || profile?.full_name || "",
+      accountNumber: profile?.account_number || "",
+      bankName: profile?.bank_name || "",
+      companyEmail: profile?.email || user?.email || "",
+      companyName: profile?.company_name || profile?.full_name || "",
+      companyPhone: profile?.phone || "",
     };
 
-    if (user) {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", user.id)
-        .single();
-
-      if (profile) {
-        profileInfo = {
-          accountHolder: profile.account_holder || profile.full_name || "",
-          accountNumber: profile.account_number || "",
-          bankName: profile.bank_name || "",
-          companyEmail: profile.email || user.email || "",
-          companyName: profile.company_name || profile.full_name || "",
-          companyPhone: profile.phone || "",
-        };
-      }
-    }
-
-    // Fetch invoice + clients + invoice_items
-    const { data: inv, error: invErr } = await supabase
-      .from("invoices")
-      .select("*, clients(*), invoice_items(*)")
-      .eq("id", invoiceId)
-      .single();
-
-    if (invErr || !inv) {
-      setInvoiceData(null);
-      if (invErr?.code === "PGRST116" || (!invErr && !inv)) {
-        setLoadState("not-found");
-      } else {
-        setLoadError(invErr?.message || "Unknown error");
-        setLoadState("error");
-      }
-    } else {
-      setCurrentStatus(inv.status as InvoiceStatus);
-      const itemsMapped = (inv.invoice_items || []).map((it: { description: string; price: number; quantity: number }) => ({
+    const itemsMapped = (inv.invoice_items || []).map(
+      (it: { description: string; price: number; quantity: number }) => ({
         description: it.description,
         price: Number(it.price) || 0,
         quantity: Number(it.quantity) || 1,
-      }));
+      })
+    );
 
-      setInvoiceData({
-        number: inv.number,
-        status: inv.status,
-        date: inv.date,
-        dueDate: inv.due_date,
-        ...profileInfo,
-        bankName: inv.bank_name || profileInfo.bankName,
-        accountNumber: inv.account_number || profileInfo.accountNumber,
-        accountHolder: inv.account_holder || profileInfo.accountHolder,
-        clientName: inv.clients?.name || "Unspecified Client",
-        clientEmail: inv.clients?.email || "-",
-        clientAddress: inv.clients?.address || "-",
-        items: itemsMapped,
-        subtotal: Number(inv.subtotal) || 0,
-        discount: Number(inv.discount) || 0,
-        tax: Number(inv.tax) || 0,
-        total: Number(inv.total) || 0,
-        notes: inv.notes || "Thank you for your business.",
-      });
-      setLoadState("ready");
-    }
-  }, [invoiceId, supabase]);
-
-  useEffect(() => {
-    fetchInvoiceDetail();
-  }, [fetchInvoiceDetail]);
+    return {
+      number: inv.number,
+      status: inv.status,
+      date: inv.date,
+      dueDate: inv.due_date,
+      ...profileInfo,
+      bankName: inv.bank_name || profileInfo.bankName,
+      accountNumber: inv.account_number || profileInfo.accountNumber,
+      accountHolder: inv.account_holder || profileInfo.accountHolder,
+      clientName: inv.clients?.name || "Unspecified Client",
+      clientEmail: inv.clients?.email || "-",
+      clientAddress: inv.clients?.address || "-",
+      items: itemsMapped,
+      subtotal: Number(inv.subtotal) || 0,
+      discount: Number(inv.discount) || 0,
+      tax: Number(inv.tax) || 0,
+      total: Number(inv.total) || 0,
+      notes: inv.notes || "Thank you for your business.",
+    };
+  }, [inv, profile, user]);
 
   const handleMarkAsPaid = async () => {
     const { error } = await supabase
@@ -117,10 +92,8 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       showToast(error.message || "Gagal memperbarui status invoice.", "error");
     } else {
       showToast("Invoice berhasil ditandai sebagai PAID!", "success");
-      setCurrentStatus("paid");
-      if (invoiceData) {
-        setInvoiceData({ ...invoiceData, status: "paid" });
-      }
+      queryClient.invalidateQueries({ queryKey: queryKeys.invoiceDetail(invoiceId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.invoices(user?.id) });
     }
   };
 
@@ -192,7 +165,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
           <Link href="/invoices">
             <Button variant="secondary" size="sm">Kembali ke Invoices</Button>
           </Link>
-          <Button variant="primary" size="sm" onClick={fetchInvoiceDetail}>
+          <Button variant="primary" size="sm" onClick={() => refetchInvoice()}>
             Coba lagi
           </Button>
         </div>

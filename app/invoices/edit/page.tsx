@@ -1,14 +1,16 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, Suspense, use } from "react";
+import React, { useState, useEffect, useMemo, useRef, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@iconify/react";
 import { Button, Input, Select, useToast } from "@/app/components/ui";
 import { InvoicePreviewCard } from "@/app/components/InvoicePreviewCard";
 import { InvoicePDFData } from "@/app/components/InvoicePDFDocument";
-import { createClient } from "@/utils/supabase/client";
-import { Client, InvoiceStatus } from "@/app/lib/types";
+import { useAuth } from "@/app/providers/AuthProvider";
+import { queryKeys, useClients, useInvoiceDetail, useInvoices, useProfile } from "@/app/lib/queries";
+import { InvoiceStatus } from "@/app/lib/types";
 
 interface InvoiceLineItem {
   id: string;
@@ -22,8 +24,24 @@ function EditInvoiceContent() {
   const searchParams = useSearchParams();
   const invoiceIdParam = searchParams.get("id");
 
-  const [clients, setClients] = useState<Client[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const queryClient = useQueryClient();
+  const { user, loading: authLoading, supabase } = useAuth();
+  const { data: rawClients } = useClients();
+  const { data: profile } = useProfile();
+  const { data: rawInvoices, isLoading: invoicesLoading } = useInvoices();
+
+  const targetInvoiceId = invoiceIdParam ?? rawInvoices?.[0]?.id ?? null;
+  const {
+    data: targetInv,
+    isLoading: detailLoading,
+    error: detailError,
+  } = useInvoiceDetail(targetInvoiceId);
+
+  const clients = useMemo(
+    () => [...(rawClients ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    [rawClients]
+  );
+
   const [updating, setUpdating] = useState<boolean>(false);
 
   const [invoiceId, setInvoiceId] = useState<string>("");
@@ -41,55 +59,30 @@ function EditInvoiceContent() {
   const [items, setItems] = useState<InvoiceLineItem[]>([]);
   const [discount, setDiscount] = useState<number>(0);
   const [taxRate, setTaxRate] = useState<number>(10);
-  const [businessProfile, setBusinessProfile] = useState({
-    companyName: "",
-    companyEmail: "",
-    companyPhone: "",
-  });
   const [mobileTab, setMobileTab] = useState<"form" | "preview">("form");
+  const hydratedIdRef = useRef<string | null>(null);
 
   const { showToast } = useToast();
-  const supabase = createClient();
 
-  const fetchInvoiceData = useCallback(async () => {
-    setLoading(true);
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-
-    const [{ data: clientList }, { data: profile }] = await Promise.all([
-      supabase.from("clients").select("*").eq("user_id", user.id).order("name"),
-      supabase
-        .from("profiles")
-        .select("full_name, company_name, email, phone")
-        .eq("id", user.id)
-        .maybeSingle(),
-    ]);
-
-    if (clientList) setClients(clientList);
-    setBusinessProfile({
+  const businessProfile = useMemo(
+    () => ({
       companyName: profile?.company_name || profile?.full_name || "",
-      companyEmail: profile?.email || user.email || "",
+      companyEmail: profile?.email || user?.email || "",
       companyPhone: profile?.phone || "",
-    });
+    }),
+    [profile, user]
+  );
 
-    // Find invoice to edit (by id query param or latest invoice)
-    let query = supabase.from("invoices").select("*, invoice_items(*)").eq("user_id", user.id);
-
-    if (invoiceIdParam) {
-      query = query.eq("id", invoiceIdParam);
-    } else {
-      query = query.order("created_at", { ascending: false }).limit(1);
-    }
-
-    const { data: invData, error } = await query;
-
-    if (error || !invData || invData.length === 0) {
+  useEffect(() => {
+    if (detailError || (targetInvoiceId && !detailLoading && targetInv === null)) {
       showToast("Invoice tidak ditemukan.", "error");
-      setLoading(false);
-      return;
     }
+  }, [detailError, targetInvoiceId, detailLoading, targetInv, showToast]);
 
-    const targetInv = invData[0];
+  useEffect(() => {
+    if (!targetInv || hydratedIdRef.current === targetInv.id) return;
+    hydratedIdRef.current = targetInv.id;
+
     setInvoiceId(targetInv.id);
     setInvoiceNumber(targetInv.number);
     setSelectedClientId(targetInv.client_id || "");
@@ -116,23 +109,24 @@ function EditInvoiceContent() {
     }
 
     if (targetInv.invoice_items && targetInv.invoice_items.length > 0) {
-      const mappedItems: InvoiceLineItem[] = targetInv.invoice_items.map((it: { id: string; description: string; quantity: number; price: number }) => ({
-        id: it.id,
-        description: it.description,
-        quantity: Number(it.quantity) || 1,
-        price: Number(it.price) || 0,
-      }));
+      const mappedItems: InvoiceLineItem[] = targetInv.invoice_items.map(
+        (it: { id: string; description: string; quantity: number; price: number }) => ({
+          id: it.id,
+          description: it.description,
+          quantity: Number(it.quantity) || 1,
+          price: Number(it.price) || 0,
+        })
+      );
       setItems(mappedItems);
     } else {
       setItems([{ id: "1", description: "Service Item", quantity: 1, price: 0 }]);
     }
+  }, [targetInv]);
 
-    setLoading(false);
-  }, [invoiceIdParam, supabase, showToast]);
-
-  useEffect(() => {
-    fetchInvoiceData();
-  }, [fetchInvoiceData]);
+  const loading =
+    authLoading ||
+    (!invoiceIdParam && invoicesLoading && !rawInvoices) ||
+    (Boolean(targetInvoiceId) && detailLoading && !targetInv);
 
   const handleAddItem = () => {
     setItems((prev) => [
@@ -213,6 +207,9 @@ function EditInvoiceContent() {
       showToast(rpcErr?.message || "Gagal memperbarui invoice.", "error");
     } else {
       showToast(`Invoice ${invoiceNumber} berhasil diperbarui!`, "success");
+      queryClient.invalidateQueries({ queryKey: queryKeys.invoices(user?.id) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.invoiceDetail(invoiceId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.clientDetail(selectedClientId) });
       router.push(`/invoices/${invoiceId}`);
     }
     setUpdating(false);

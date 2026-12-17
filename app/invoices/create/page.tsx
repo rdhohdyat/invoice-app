@@ -1,14 +1,15 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@iconify/react";
 import { Button, useToast } from "@/app/components/ui";
 import { InvoicePreviewCard } from "@/app/components/InvoicePreviewCard";
 import { InvoicePDFData } from "@/app/components/InvoicePDFDocument";
-import { createClient } from "@/utils/supabase/client";
-import { Client, Service } from "@/app/lib/types";
+import { useAuth } from "@/app/providers/AuthProvider";
+import { queryKeys, useClients, useProfile, useServices } from "@/app/lib/queries";
 
 interface InvoiceFormItem {
   id: string;
@@ -19,12 +20,24 @@ interface InvoiceFormItem {
 
 export default function CreateInvoicePage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { showToast } = useToast();
-  const supabase = createClient();
+  const { user, supabase } = useAuth();
 
-  const [clients, setClients] = useState<Client[]>([]);
-  const [services, setServices] = useState<Service[]>([]);
-  const [loadingOptions, setLoadingOptions] = useState<boolean>(true);
+  const { data: rawClients, isLoading: clientsLoading } = useClients();
+  const { data: rawServices } = useServices();
+  const { data: profile } = useProfile();
+
+  const clients = useMemo(
+    () => [...(rawClients ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    [rawClients]
+  );
+  const services = useMemo(
+    () => [...(rawServices ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    [rawServices]
+  );
+
+  const loadingOptions = clientsLoading && !rawClients;
   const [saving, setSaving] = useState<boolean>(false);
 
   // Form states
@@ -43,51 +56,26 @@ export default function CreateInvoicePage() {
   const [bankName, setBankName] = useState<string>("");
   const [accountNumber, setAccountNumber] = useState<string>("");
   const [accountHolder, setAccountHolder] = useState<string>("");
-  const [businessProfile, setBusinessProfile] = useState({
-    companyName: "",
-    companyEmail: "",
-    companyPhone: "",
-  });
+  const profileHydratedRef = useRef(false);
   const [mobileTab, setMobileTab] = useState<"form" | "preview">("form");
 
-  // Fetch clients, services, and default bank info from Supabase Profile
+  // Populate default bank info once when profile is available
   useEffect(() => {
-    async function loadData() {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+    if (!profile || profileHydratedRef.current) return;
+    profileHydratedRef.current = true;
+    setBankName(profile.bank_name || "");
+    setAccountNumber(profile.account_number || "");
+    setAccountHolder(profile.account_holder || "");
+  }, [profile]);
 
-      const [clientsRes, servicesRes, profileRes] = await Promise.all([
-        supabase.from("clients").select("*").eq("user_id", user.id).order("name"),
-        supabase.from("services").select("*").eq("user_id", user.id).order("name"),
-        supabase
-          .from("profiles")
-          .select("full_name, company_name, email, phone, bank_name, account_number, account_holder")
-          .eq("id", user.id)
-          .maybeSingle(),
-      ]);
-
-      if (clientsRes.data) setClients(clientsRes.data);
-      if (servicesRes.data) setServices(servicesRes.data);
-      if (profileRes.data) {
-        setBankName(profileRes.data.bank_name || "");
-        setAccountNumber(profileRes.data.account_number || "");
-        setAccountHolder(profileRes.data.account_holder || "");
-        setBusinessProfile({
-          companyName: profileRes.data.company_name || profileRes.data.full_name || "",
-          companyEmail: profileRes.data.email || user.email || "",
-          companyPhone: profileRes.data.phone || "",
-        });
-      } else {
-        setBusinessProfile({
-          companyName: "",
-          companyEmail: user.email || "",
-          companyPhone: "",
-        });
-      }
-      setLoadingOptions(false);
-    }
-    loadData();
-  }, [supabase]);
+  const businessProfile = useMemo(
+    () => ({
+      companyName: profile?.company_name || profile?.full_name || "",
+      companyEmail: profile?.email || user?.email || "",
+      companyPhone: profile?.phone || "",
+    }),
+    [profile, user]
+  );
 
   // Item calculations
   const subtotal = items.reduce((acc, item) => acc + item.quantity * item.price, 0);
@@ -177,6 +165,8 @@ export default function CreateInvoicePage() {
     }
 
     showToast(`Invoice ${data.number} berhasil dibuat!`, "success");
+    queryClient.invalidateQueries({ queryKey: queryKeys.invoices(user?.id) });
+    queryClient.invalidateQueries({ queryKey: queryKeys.clientDetail(selectedClientId) });
     router.push(`/invoices/${data.id}`);
     setSaving(false);
   };

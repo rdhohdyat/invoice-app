@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@iconify/react";
 import { Button, Input, useToast } from "@/app/components/ui";
-import { createClient } from "@/utils/supabase/client";
+import { useAuth } from "@/app/providers/AuthProvider";
+import { queryKeys, useProfile } from "@/app/lib/queries";
 
 type SettingsTab = "profile" | "business" | "payment";
 
@@ -14,10 +16,18 @@ const TABS: { id: SettingsTab; label: string; icon: string; desc: string }[] = [
 ];
 
 export default function SettingsPage() {
+  const queryClient = useQueryClient();
+  const { user, loading: authLoading, supabase } = useAuth();
+  const {
+    data: profile,
+    isLoading: profileLoading,
+    error: profileError,
+    refetch: refetchProfile,
+  } = useProfile();
+
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("profile");
-  const [loading, setLoading] = useState<boolean>(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
+  const hydratedRef = useRef(false);
 
   const [form, setForm] = useState({
     fullName: "",
@@ -30,32 +40,11 @@ export default function SettingsPage() {
   });
 
   const { showToast } = useToast();
-  const supabase = createClient();
 
-  const loadProfile = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      setLoadError("Session expired. Please sign in again.");
-      setLoading(false);
-      return;
-    }
-
-    const { data: profile, error } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    if (error) {
-      setLoadError(error.message || "Could not load your profile settings.");
-      setLoading(false);
-      return;
-    }
-
+  useEffect(() => {
+    if (authLoading || !user || hydratedRef.current) return;
+    if (profile === undefined) return;
+    hydratedRef.current = true;
     setForm({
       fullName: profile?.full_name || "",
       email: profile?.email || user.email || "",
@@ -65,18 +54,17 @@ export default function SettingsPage() {
       accountNumber: profile?.account_number || "",
       accountHolder: profile?.account_holder || "",
     });
-    setLoading(false);
-  }, [supabase]);
+  }, [authLoading, user, profile]);
 
-  useEffect(() => {
-    loadProfile();
-  }, [loadProfile]);
+  const loading = authLoading || (profileLoading && profile === undefined);
+  const loadError = !authLoading && !user
+    ? "Session expired. Please sign in again."
+    : profileError
+      ? (profileError as Error).message || "Could not load your profile settings."
+      : null;
 
   const handleSaveProfile = useCallback(async () => {
     setSaving(true);
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
     if (!user) {
       showToast("Session expired. Please sign in again.", "error");
       setSaving(false);
@@ -101,9 +89,10 @@ export default function SettingsPage() {
       showToast(error.message || "Could not save settings.", "error");
     } else {
       showToast("Settings saved.", "success");
+      queryClient.invalidateQueries({ queryKey: queryKeys.profile(user.id) });
     }
     setSaving(false);
-  }, [form, supabase, showToast]);
+  }, [form, user, supabase, queryClient, showToast]);
 
   // Support Ctrl+S / Cmd+S to save settings quickly
   useEffect(() => {
@@ -139,7 +128,7 @@ export default function SettingsPage() {
           </div>
           <h3 className="font-semibold text-gray-800 text-sm">Could not load settings</h3>
           <p className="text-xs text-gray-400 mt-1 mb-4">{loadError}</p>
-          <Button variant="secondary" size="sm" icon="solar:restart-bold" onClick={loadProfile}>
+          <Button variant="secondary" size="sm" icon="solar:restart-bold" onClick={() => refetchProfile()}>
             Try again
           </Button>
         </div>
