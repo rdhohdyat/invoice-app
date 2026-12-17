@@ -1,11 +1,14 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useState } from "react";
+import { invoiceDay, invoiceStatus } from "./invoiceAccounting";
 import { useAuth } from "@/app/providers/AuthProvider";
 import type { Client, Invoice, InvoiceItem, InvoicePayment, Profile, Service } from "@/app/lib/types";
 
 export interface InvoiceRow extends Omit<Invoice, "clients"> {
   clients?: Pick<Client, "name" | "company"> | null;
+  invoice_payments?: Pick<InvoicePayment, "amount" | "paid_at">[];
 }
 
 export interface InvoiceDetailRow extends Omit<Invoice, "clients"> {
@@ -48,17 +51,34 @@ export function useProfile() {
   });
 }
 
-export function useInvoices() {
+export function useInvoiceDay() {
+  const [day, setDay] = useState(() => invoiceDay());
+  useEffect(() => {
+    const refresh = () => setDay(invoiceDay());
+    const timer = window.setInterval(refresh, 60_000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+  return day;
+}
+
+export function useInvoices(includeTrash = false) {
+  const today = useInvoiceDay();
   const { user, supabase } = useAuth();
   const userId = user?.id;
 
   return useQuery({
     queryKey: queryKeys.invoices(userId),
     enabled: Boolean(userId),
+    select: useCallback((rows: InvoiceRow[]) => rows.filter(row => includeTrash || !row.deleted_at)
+      .map(row => ({ ...row, status: invoiceStatus(row, today) })), [includeTrash, today]),
     queryFn: async () => {
       const { data, error } = await supabase
         .from("invoices")
-        .select("*, clients(name, company)")
+        .select("*, clients(name, company), invoice_payments(amount, paid_at)")
         .eq("user_id", userId!)
         .order("created_at", { ascending: false });
 
@@ -69,12 +89,16 @@ export function useInvoices() {
 }
 
 export function useInvoiceDetail(invoiceId: string | null | undefined) {
+  const today = useInvoiceDay();
   const { user, supabase } = useAuth();
   const userId = user?.id;
 
   return useQuery({
     queryKey: queryKeys.invoiceDetail(invoiceId),
     enabled: Boolean(userId && invoiceId),
+    select: useCallback((row: InvoiceDetailRow | null) => row && !row.deleted_at
+      ? { ...row, storedStatus: row.status, status: invoiceStatus(row, today) }
+      : null, [today]),
     queryFn: async () => {
       const { data, error } = await supabase
         .from("invoices")
@@ -109,12 +133,18 @@ export function useClients() {
 }
 
 export function useClientDetail(clientId: string | null | undefined) {
+  const today = useInvoiceDay();
   const { user, supabase } = useAuth();
   const userId = user?.id;
 
   return useQuery({
     queryKey: queryKeys.clientDetail(clientId),
     enabled: Boolean(userId && clientId),
+    select: useCallback((result: ClientDetailResult) => ({
+      ...result,
+      invoices: result.invoices.filter(row => !row.deleted_at)
+        .map(row => ({ ...row, status: invoiceStatus(row, today) })),
+    }), [today]),
     queryFn: async (): Promise<ClientDetailResult> => {
       const [{ data: clientData, error: clientErr }, { data: invData, error: invErr }] =
         await Promise.all([

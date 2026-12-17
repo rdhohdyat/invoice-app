@@ -112,6 +112,21 @@ body {
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
+html:has(#mobile-nav[open], #invoice-actions[open]) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #mobile-nav[open] > div {
+    animation: openMobileNav 180ms ease-out;
+  }
+
+  @keyframes openMobileNav {
+    from { transform: translateX(-100%); }
+  }
+}
+
 /* Money and dates line up in tables and summaries. */
 .tabular-nums,
 table td {
@@ -165,6 +180,50 @@ table td {
 .animate-modal-out { animation: sinkOut 0.18s ease-in forwards; }
 .animate-toast-in { animation: riseIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
 .animate-toast-out { animation: fadeOut 0.2s ease-in forwards; }
+
+@media print {
+  /* Let long invoices flow past the dashboard's scroll containers. */
+  :is(html, body, div, main):has(.invoice-paper) {
+    color-scheme: light;
+    background: white;
+    display: block;
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    padding: 0;
+  }
+
+  .invoice-paper {
+    --surface: white;
+    --color-gray-100: #ceddd6;
+    --color-gray-200: #ceddd6;
+    --color-gray-400: #49635a;
+    --color-gray-500: #49635a;
+    --color-gray-600: #132b24;
+    --color-gray-700: #132b24;
+    --color-gray-800: #132b24;
+    --color-gray-900: #132b24;
+    --brand-400: #006444;
+    color: #132b24;
+    overflow-wrap: anywhere;
+    print-color-adjust: exact;
+  }
+
+  .invoice-paper h2 { font-size: 22pt; line-height: 1.2; }
+  .invoice-paper .status-badge { background: #edf2f0; color: #103c30; }
+  .invoice-paper > div, .invoice-paper tr { break-inside: avoid; }
+  .invoice-paper > div { margin-bottom: 16pt; }
+  .invoice-paper p, .invoice-paper table, .invoice-paper .invoice-summary span { font-size: 10pt; }
+  .invoice-paper th, .invoice-paper td { padding: 8pt 6pt; }
+  .invoice-paper th { background: #103c30; color: white; }
+  .invoice-paper tbody tr { border-color: #ceddd6; }
+  .invoice-paper td:last-child { font-weight: 600; }
+  .invoice-paper td:not(:first-child) { white-space: nowrap; }
+  .invoice-paper .invoice-summary > div { width: 47%; }
+  .invoice-paper .invoice-summary > div > div { padding: 3pt 6pt; }
+  .invoice-paper .invoice-summary > div > div:last-child { background: #e0f6eb; padding: 9pt 6pt; }
+  .invoice-paper .invoice-summary > div > div:last-child span { font-size: 12pt; color: #006444; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

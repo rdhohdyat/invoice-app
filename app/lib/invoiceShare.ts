@@ -1,7 +1,7 @@
 "use client";
 
 import type { InvoicePDFData } from "@/app/components/InvoicePDFDocument";
-import { getInvoiceLabels, getLocalizedStatusLabel } from "@/app/lib/invoiceLabels";
+import { ink, invoicePrintDetails, tableWidths } from "./invoicePrint";
 
 export type WhatsAppShareResult = "native-shared" | "wa-clipboard" | "wa-downloaded" | "cancelled";
 
@@ -81,25 +81,6 @@ export function downloadInvoicePng(blob: Blob, invoiceNumber: string): void {
   URL.revokeObjectURL(url);
 }
 
-function getStatusBadgeColors(status: string): { bg: string; text: string } {
-  switch (status.toLowerCase()) {
-    case "paid":
-      return { bg: "#e8fdf4", text: "#00824d" };
-    case "unpaid":
-      return { bg: "#fef3c7", text: "#b45309" };
-    case "partial":
-      return { bg: "#ede9fe", text: "#6d28d9" };
-    case "sent":
-      return { bg: "#e0f2fe", text: "#0369a1" };
-    case "overdue":
-      return { bg: "#fee2e2", text: "#b91c1c" };
-    case "cancelled":
-      return { bg: "#f3f4f6", text: "#6b7280" };
-    default:
-      return { bg: "#f3f4f6", text: "#4b5563" };
-  }
-}
-
 async function loadImageForCanvas(src: string): Promise<HTMLImageElement | null> {
   try {
     if (src.startsWith("data:")) {
@@ -130,430 +111,181 @@ async function loadImageForCanvas(src: string): Promise<HTMLImageElement | null>
   }
 }
 
-function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
-  const paragraphs = (text || "-").split(/\r?\n/);
+function wrapText(ctx: CanvasRenderingContext2D, text: string, width: number) {
   const lines: string[] = [];
-
-  for (const para of paragraphs) {
-    const words = para.split(/\s+/).filter(Boolean);
-    if (words.length === 0) {
-      lines.push("");
-      continue;
-    }
-    let current = words[0];
-    for (let i = 1; i < words.length; i++) {
-      const candidate = `${current} ${words[i]}`;
-      if (ctx.measureText(candidate).width <= maxWidth) {
-        current = candidate;
-      } else {
-        lines.push(current);
-        current = words[i];
+  for (const paragraph of text.split(/\r?\n/)) {
+    let line = "";
+    for (const word of paragraph.trim().split(/\s+/)) {
+      const next = line ? `${line} ${word}` : word;
+      if (ctx.measureText(next).width <= width) {
+        line = next;
+        continue;
+      }
+      if (line) lines.push(line);
+      line = "";
+      for (const char of word) {
+        if (ctx.measureText(line + char).width > width) {
+          lines.push(line);
+          line = "";
+        }
+        line += char;
       }
     }
-    lines.push(current);
+    lines.push(line);
   }
-
-  return lines.length > 0 ? lines : ["-"];
-}
-
-function drawRoundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number
-) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
+  return lines;
 }
 
 export async function renderInvoiceToPngBlob(data: InvoicePDFData): Promise<Blob> {
-  const width = 720;
-  const pad = 44;
-  const contentWidth = width - pad * 2;
-  const scale = 2;
-
-  const [logoImg, qrisImg] = await Promise.all([
+  const [logo, qr] = await Promise.all([
     loadImageForCanvas("/logo-light.png"),
-    data.qrisImageUrl ? loadImageForCanvas(data.qrisImageUrl) : Promise.resolve(null),
+    data.qrisImageUrl ? loadImageForCanvas(data.qrisImageUrl) : null,
   ]);
-
-  const measureCanvas = document.createElement("canvas");
-  const mctx = measureCanvas.getContext("2d");
-  if (!mctx) throw new Error("Canvas tidak didukung oleh browser.");
-
-  const sans = '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
-  const mono = '"IBM Plex Mono", ui-monospace, monospace';
-  const labels = getInvoiceLabels(data.language);
-
-  // Pre-wrap multiline sections to compute exact height
-  mctx.font = `400 12px ${sans}`;
-  const clientAddrLines = wrapText(mctx, data.clientAddress || "-", 210);
-  const clientEmailLines = wrapText(mctx, data.clientEmail || "-", 210);
-
-  mctx.font = `400 12.5px ${sans}`;
-  const itemRows = data.items.map((item) => ({
-    item,
-    descLines: wrapText(mctx, item.description || "-", 290),
-  }));
-
-  mctx.font = `400 12px ${sans}`;
-  const hasBank = Boolean(data.bankName && data.accountNumber && data.accountHolder);
-  const hasPayment = hasBank || Boolean(qrisImg);
-  const notesMaxWidth = hasPayment ? 290 : contentWidth;
-  const notesLines = wrapText(mctx, data.notes || labels.defaultNotes, notesMaxWidth);
-
-  // Calculate layout Y positions
-  let y = pad;
-
-  // Header
-  const leftHeaderHeight =
-    (logoImg ? 34 : 22) + (data.companyEmail ? 16 : 0) + (data.companyPhone ? 16 : 0);
-  const rightHeaderHeight = 28 + 18 + (data.projectName ? 18 : 0) + 26;
-  y += Math.max(leftHeaderHeight, rightHeaderHeight) + 28;
-
-  // Bill To & Dates
-  const billToHeight = 16 + 18 + clientEmailLines.length * 16 + clientAddrLines.length * 16;
-  const datesHeight = 38;
-  y += Math.max(billToHeight, datesHeight) + 20;
-
-  // Divider + Table header
-  y += 28;
-
-  // Item rows
-  for (const row of itemRows) {
-    const rowH = Math.max(30, row.descLines.length * 17 + 14);
-    y += rowH;
-  }
-
-  // Summary
-  const paidAmount = Number(data.paidAmount) || 0;
-  const balanceDue = Math.max(0, data.total - paidAmount);
-  y += 22;
-  y += 22 * 3; // Subtotal, Discount, Tax
-  y += 34; // TOTAL row
-  if (paidAmount > 0) {
-    y += 22 + 24; // Paid + Balance Due rows
-  }
-  y += 24;
-
-  // Footer
-  let paymentColH = 0;
-  if (hasBank) paymentColH += 16 + 17 * 3;
-  if (qrisImg) {
-    const qrisScale = Math.min(108 / qrisImg.width, 128 / qrisImg.height, 1);
-    const qrisDrawH = Math.round(qrisImg.height * qrisScale);
-    paymentColH += (hasBank ? 14 : 0) + 16 + qrisDrawH + 10;
-  }
-  const notesColH = 16 + notesLines.length * 17;
-  y += 18 + Math.max(paymentColH, notesColH) + pad;
-
-  const totalHeight = Math.ceil(y);
+  const print = invoicePrintDetails(data);
+  const { labels, statusStyle } = print;
+  const width = 595;
+  const margin = 38;
+  const right = width - margin;
+  const contentWidth = right - margin;
+  const summaryX = right - contentWidth * 0.47;
+  const innerWidth = contentWidth - 20;
+  const descriptionWidth = innerWidth * tableWidths.description / 100;
+  const qtyWidth = innerWidth * tableWidths.quantity / 100;
+  const qtyCenter = margin + 10 + descriptionWidth + qtyWidth / 2;
+  const amountWidth = innerWidth * tableWidths.amount / 100;
   const canvas = document.createElement("canvas");
-  canvas.width = width * scale;
-  canvas.height = totalHeight * scale;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas tidak didukung oleh browser.");
 
-  ctx.scale(scale, scale);
+  // Measure and paint with the same line breaks, including long addresses and account names.
+  function layout(context: CanvasRenderingContext2D, paint: boolean) {
+    function rect(x: number, y: number, w: number, h: number, color: string) {
+      if (!paint) return;
+      context.fillStyle = color;
+      context.fillRect(x, y, w, h);
+    }
 
-  // White background
+    function text(
+      value: string, x: number, y: number, maxWidth: number,
+      size = 10.5, bold = false, color = ink.text, align: CanvasTextAlign = "left"
+    ) {
+      context.font = `${bold ? 700 : 400} ${size}px Arial, Helvetica, sans-serif`;
+      context.textAlign = align;
+      context.textBaseline = "alphabetic";
+      context.fillStyle = color;
+      for (const line of wrapText(context, value, maxWidth)) {
+        if (paint) context.fillText(line, x, y + size);
+        y += size * 1.4;
+      }
+      return y;
+    }
+
+    function label(value: string, x: number, y: number, w: number) {
+      return text(value, x, y, w, 9, true, ink.muted) + 4;
+    }
+
+    let leftY = margin;
+    if (logo) {
+      if (paint) context.drawImage(logo, margin, leftY, 92, 30);
+      leftY += 38;
+    } else {
+      leftY = text(data.companyName || "FIM", margin, leftY, 249, 18, true) + 6;
+    }
+    for (const line of [data.companyEmail, data.companyPhone]) {
+      if (line) leftY = text(line, margin, leftY, 249, 10, false, ink.muted);
+    }
+
+    let rightY = text(labels.title, right, margin - 4, 244, 29, true, ink.text, "right");
+    rightY = text(data.number, right, rightY, 244, 11, false, ink.muted, "right") + 7;
+    context.font = "700 9px Arial, Helvetica, sans-serif";
+    const statusWidth = context.measureText(print.status).width + 16;
+    rect(right - statusWidth, rightY, statusWidth, 19, statusStyle.backgroundColor);
+    text(print.status, right - 8, rightY + 3, statusWidth, 9, true, statusStyle.color, "right");
+
+    let y = Math.max(leftY, rightY + 19) + 20;
+    rect(margin, y, contentWidth, 1, ink.rule);
+    y += 19;
+    leftY = label(labels.billTo, margin, y, 249);
+    leftY = text(print.client, margin, leftY, 249, 13, true) + 2;
+    for (const line of print.contacts) {
+      leftY = text(line, margin, leftY, 249, 10, false, ink.muted);
+    }
+    rightY = y;
+    for (const [key, value] of print.metadata) {
+      rightY = Math.max(
+        text(key, summaryX, rightY, 90, 10, false, ink.muted),
+        text(value, right, rightY, 151, 10.5, true, ink.text, "right")
+      ) + 6;
+    }
+
+    y = Math.max(leftY, rightY) + 22;
+    function tableRow(values: string[], header: boolean) {
+      const size = header ? 9.5 : 10.5;
+      const color = header ? "#ffffff" : ink.text;
+      if (header) rect(margin, y, contentWidth, 30, ink.header);
+      const top = y + (header ? 8 : 10);
+      const bottom = Math.max(
+        text(values[0], margin + 10, top, descriptionWidth - 6, size, header, color),
+        text(values[1], qtyCenter, top, qtyWidth, size, header, color, "center"),
+        text(values[2], right - 10 - amountWidth, top, amountWidth - 5, size, header, color, "right"),
+        text(values[3], right - 10, top, amountWidth - 5, size, true, color, "right")
+      );
+      y = header ? y + 30 : bottom + 10;
+      if (!header) rect(margin, y, contentWidth, 0.6, ink.rule);
+    }
+    tableRow(print.columns, true);
+    for (const row of print.items) tableRow(row, false);
+
+    y += 21;
+    leftY = y;
+    if (print.hasBank) {
+      const bankWidth = qr ? 137 : 249;
+      leftY = label(labels.paymentInfo, margin, y, bankWidth);
+      leftY = text(data.bankName, margin, leftY, bankWidth, 10, false, ink.muted);
+      leftY = text(data.accountNumber, margin, leftY + 2, bankWidth, 12, true);
+      leftY = text(data.accountHolder, margin, leftY + 2, bankWidth, 10, false, ink.muted);
+    }
+    if (qr) {
+      const x = print.hasBank ? margin + 150 : margin;
+      const top = label(labels.scanQris, x, y, 99);
+      const factor = 99 / Math.max(qr.width, qr.height);
+      const w = qr.width * factor;
+      const h = qr.height * factor;
+      if (paint) context.drawImage(qr, x + (99 - w) / 2, top, w, h);
+      leftY = Math.max(leftY, top + h);
+    }
+
+    rightY = y;
+    for (const [key, value] of print.summary) {
+      rightY = Math.max(
+        text(key, summaryX + 10, rightY, 86, 10.5, false, ink.muted),
+        text(value, right - 10, rightY, 135, 10.5, false, ink.text, "right")
+      ) + 5;
+    }
+    rightY += 3;
+    rect(summaryX, rightY, right - summaryX, 38, ink.tint);
+    text(print.totalLabel, summaryX + 10, rightY + 12, 80, 10.5, true, ink.accent);
+    context.font = "700 15px Arial, Helvetica, sans-serif";
+    const size = Math.min(15, 15 * 141 / context.measureText(print.total).width);
+    text(print.total, right - 10, rightY + 17 - size / 2, 144, size, true, ink.accent, "right");
+
+    y = Math.max(leftY, rightY + 38) + 22;
+    rect(margin, y, contentWidth, 0.8, ink.rule);
+    y = label(labels.notes, margin, y + 14, contentWidth);
+    return text(data.notes || labels.defaultNotes, margin, y, contentWidth, 10, false, ink.muted) + margin;
+  }
+
+  const height = Math.ceil(layout(ctx, false));
+  // Reduce resolution only for tall invoices that exceed mobile canvas limits.
+  const scale = Math.min(3, 16384 / height, Math.sqrt(16_000_000 / (width * height)));
+  canvas.width = Math.floor(width * scale);
+  canvas.height = Math.floor(height * scale);
   ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, width, totalHeight);
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.scale(scale, scale);
+  layout(ctx, true);
 
-  // Top accent bar
-  ctx.fillStyle = "#01cb78";
-  ctx.fillRect(0, 0, width, 4);
-
-  // Draw Header
-  let hyLeft = pad;
-  if (logoImg) {
-    const logoH = 26;
-    const logoW = Math.round((logoImg.width / logoImg.height) * logoH);
-    ctx.drawImage(logoImg, pad, hyLeft, logoW, logoH);
-    hyLeft += logoH + 8;
-  } else {
-    ctx.fillStyle = "#00824d";
-    ctx.font = `700 18px ${sans}`;
-    ctx.fillText(data.companyName || "FIM", pad, hyLeft + 18);
-    hyLeft += 28;
-  }
-
-  ctx.fillStyle = "#4b6358";
-  ctx.font = `400 11.5px ${sans}`;
-  if (data.companyEmail) {
-    ctx.fillText(data.companyEmail, pad, hyLeft + 11);
-    hyLeft += 16;
-  }
-  if (data.companyPhone) {
-    ctx.fillText(data.companyPhone, pad, hyLeft + 11);
-    hyLeft += 16;
-  }
-
-  // Right header
-  let hyRight = pad;
-  ctx.textAlign = "right";
-  ctx.fillStyle = "#0a1d16";
-  ctx.font = `700 22px ${sans}`;
-  ctx.fillText(labels.title, width - pad, hyRight + 20);
-  hyRight += 26;
-
-  ctx.fillStyle = "#4b6358";
-  ctx.font = `500 12px ${mono}`;
-  ctx.fillText(data.number, width - pad, hyRight + 12);
-  hyRight += 18;
-
-  if (data.projectName) {
-    ctx.fillStyle = "#132920";
-    ctx.font = `500 12px ${sans}`;
-    ctx.fillText(`${labels.project}: ${data.projectName}`, width - pad, hyRight + 12);
-    hyRight += 18;
-  }
-
-  const badgeText = getLocalizedStatusLabel(data.status, data.language).toUpperCase();
-  const badgeColors = getStatusBadgeColors(data.status);
-  ctx.font = `700 10px ${sans}`;
-  const badgeW = ctx.measureText(badgeText).width + 18;
-  const badgeH = 20;
-  ctx.fillStyle = badgeColors.bg;
-  drawRoundedRect(ctx, width - pad - badgeW, hyRight + 4, badgeW, badgeH, 10);
-  ctx.fill();
-  ctx.fillStyle = badgeColors.text;
-  ctx.textAlign = "center";
-  ctx.fillText(badgeText, width - pad - badgeW / 2, hyRight + 17.5);
-  ctx.textAlign = "left";
-
-  let curY = pad + Math.max(leftHeaderHeight, rightHeaderHeight) + 28;
-
-  // Bill To & Dates (3 columns)
-  const col2X = pad + 240;
-  const col3X = pad + 440;
-
-  ctx.fillStyle = "#5c7369";
-  ctx.font = `700 10px ${sans}`;
-  ctx.fillText(labels.billTo.toUpperCase(), pad, curY);
-  ctx.fillText(labels.invoiceDate.toUpperCase(), col2X, curY);
-  ctx.fillText(labels.dueDate.toUpperCase(), col3X, curY);
-
-  curY += 16;
-  ctx.fillStyle = "#132920";
-  ctx.font = `700 13px ${sans}`;
-  ctx.fillText(data.clientName || labels.unspecifiedClient, pad, curY);
-
-  ctx.font = `600 13px ${sans}`;
-  ctx.fillText(data.date || "-", col2X, curY);
-  ctx.fillText(data.dueDate || "-", col3X, curY);
-
-  let billY = curY + 17;
-  ctx.fillStyle = "#4b6358";
-  ctx.font = `400 12px ${sans}`;
-  for (const line of clientEmailLines) {
-    ctx.fillText(line, pad, billY);
-    billY += 16;
-  }
-  for (const line of clientAddrLines) {
-    ctx.fillText(line, pad, billY);
-    billY += 16;
-  }
-
-  curY = Math.max(billY + 12, curY + 34);
-
-  // Horizontal divider
-  ctx.strokeStyle = "#e5ede9";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(pad, curY);
-  ctx.lineTo(width - pad, curY);
-  ctx.stroke();
-  curY += 22;
-
-  // Table header
-  const qtyCenterX = pad + 355;
-  const priceRightX = pad + 500;
-  const totalRightX = width - pad;
-
-  ctx.fillStyle = "#4b6358";
-  ctx.font = `700 11px ${sans}`;
-  ctx.fillText(labels.description, pad, curY);
-  ctx.textAlign = "center";
-  ctx.fillText(labels.qty, qtyCenterX, curY);
-  ctx.textAlign = "right";
-  ctx.fillText(labels.price, priceRightX, curY);
-  ctx.fillText(labels.total, totalRightX, curY);
-  ctx.textAlign = "left";
-
-  curY += 8;
-  ctx.strokeStyle = "#d4e0da";
-  ctx.beginPath();
-  ctx.moveTo(pad, curY);
-  ctx.lineTo(width - pad, curY);
-  ctx.stroke();
-
-  // Table rows
-  for (const row of itemRows) {
-    const rowTop = curY + 17;
-    ctx.fillStyle = "#223930";
-    ctx.font = `400 12.5px ${sans}`;
-    row.descLines.forEach((line, idx) => {
-      ctx.fillText(line, pad, rowTop + idx * 17);
-    });
-
-    ctx.fillStyle = "#4b6358";
-    ctx.textAlign = "center";
-    ctx.fillText(String(row.item.quantity), qtyCenterX, rowTop);
-
-    ctx.textAlign = "right";
-    ctx.fillText(`Rp ${row.item.price.toLocaleString("id-ID")}`, priceRightX, rowTop);
-
-    ctx.fillStyle = "#0a1d16";
-    ctx.font = `600 12.5px ${sans}`;
-    ctx.fillText(
-      `Rp ${(row.item.quantity * row.item.price).toLocaleString("id-ID")}`,
-      totalRightX,
-      rowTop
-    );
-    ctx.textAlign = "left";
-
-    const rowH = Math.max(30, row.descLines.length * 17 + 14);
-    curY += rowH;
-    ctx.strokeStyle = "#f2f6f4";
-    ctx.beginPath();
-    ctx.moveTo(pad, curY);
-    ctx.lineTo(width - pad, curY);
-    ctx.stroke();
-  }
-
-  // Summary block
-  curY += 22;
-  const sumLabelX = width - pad - 220;
-  const summaryItems = [
-    { label: labels.subtotal, value: `Rp ${data.subtotal.toLocaleString("id-ID")}` },
-    { label: labels.discount, value: `Rp ${data.discount.toLocaleString("id-ID")}` },
-    { label: labels.tax, value: `Rp ${data.tax.toLocaleString("id-ID")}` },
-  ];
-
-  for (const row of summaryItems) {
-    ctx.fillStyle = "#4b6358";
-    ctx.font = `400 12px ${sans}`;
-    ctx.fillText(row.label, sumLabelX, curY);
-    ctx.fillStyle = "#223930";
-    ctx.textAlign = "right";
-    ctx.fillText(row.value, totalRightX, curY);
-    ctx.textAlign = "left";
-    curY += 22;
-  }
-
-  ctx.strokeStyle = "#e5ede9";
-  ctx.beginPath();
-  ctx.moveTo(sumLabelX, curY - 8);
-  ctx.lineTo(totalRightX, curY - 8);
-  ctx.stroke();
-
-  curY += 10;
-  ctx.fillStyle = "#0a1d16";
-  ctx.font = `700 14px ${sans}`;
-  ctx.fillText(labels.grandTotal, sumLabelX, curY);
-  ctx.fillStyle = "#00824d";
-  ctx.textAlign = "right";
-  ctx.fillText(`Rp ${data.total.toLocaleString("id-ID")}`, totalRightX, curY);
-  ctx.textAlign = "left";
-
-  if (paidAmount > 0) {
-    curY += 22;
-    ctx.fillStyle = "#4b6358";
-    ctx.font = `400 12px ${sans}`;
-    ctx.fillText(labels.paid, sumLabelX, curY);
-    ctx.fillStyle = "#223930";
-    ctx.textAlign = "right";
-    ctx.fillText(`- Rp ${paidAmount.toLocaleString("id-ID")}`, totalRightX, curY);
-    ctx.textAlign = "left";
-
-    curY += 24;
-    ctx.fillStyle = "#0a1d16";
-    ctx.font = `700 13px ${sans}`;
-    ctx.fillText(labels.balanceDue, sumLabelX, curY);
-    ctx.fillStyle = balanceDue > 0 ? "#b45309" : "#00824d";
-    ctx.textAlign = "right";
-    ctx.fillText(`Rp ${balanceDue.toLocaleString("id-ID")}`, totalRightX, curY);
-    ctx.textAlign = "left";
-  }
-
-  curY += 24;
-
-  // Dashed footer divider
-  ctx.save();
-  ctx.setLineDash([4, 4]);
-  ctx.strokeStyle = "#d4e0da";
-  ctx.beginPath();
-  ctx.moveTo(pad, curY);
-  ctx.lineTo(width - pad, curY);
-  ctx.stroke();
-  ctx.restore();
-
-  curY += 18;
-
-  // Footer columns
-  let payY = curY;
-  if (hasPayment) {
-    if (hasBank) {
-      ctx.fillStyle = "#5c7369";
-      ctx.font = `700 10px ${sans}`;
-      ctx.fillText(labels.paymentInfo.toUpperCase(), pad, payY);
-      payY += 16;
-
-      ctx.fillStyle = "#223930";
-      ctx.font = `400 12px ${sans}`;
-      ctx.fillText(data.bankName, pad, payY);
-      payY += 17;
-      ctx.fillText(data.accountNumber, pad, payY);
-      payY += 17;
-      ctx.fillText(data.accountHolder, pad, payY);
-      payY += 17;
-    }
-
-    if (qrisImg) {
-      if (hasBank) payY += 8;
-      ctx.fillStyle = "#5c7369";
-      ctx.font = `700 10px ${sans}`;
-      ctx.fillText(labels.scanQris.toUpperCase(), pad, payY);
-      payY += 10;
-
-      const qrisScale = Math.min(108 / qrisImg.width, 128 / qrisImg.height, 1);
-      const qrisW = Math.round(qrisImg.width * qrisScale);
-      const qrisH = Math.round(qrisImg.height * qrisScale);
-
-      ctx.strokeStyle = "#e5ede9";
-      drawRoundedRect(ctx, pad, payY, qrisW + 10, qrisH + 10, 6);
-      ctx.stroke();
-      ctx.drawImage(qrisImg, pad + 5, payY + 5, qrisW, qrisH);
-    }
-  }
-
-  const notesX = hasPayment ? pad + 330 : pad;
-  let noteY = curY;
-  ctx.fillStyle = "#5c7369";
-  ctx.font = `700 10px ${sans}`;
-  ctx.fillText(labels.notes.toUpperCase(), notesX, noteY);
-  noteY += 16;
-
-  ctx.fillStyle = "#4b6358";
-  ctx.font = `400 12px ${sans}`;
-  for (const line of notesLines) {
-    ctx.fillText(line, notesX, noteY);
-    noteY += 17;
-  }
-
-  return await new Promise<Blob>((resolve, reject) => {
+  return new Promise<Blob>((resolve, reject) => {
     canvas.toBlob(
       (blob) => (blob ? resolve(blob) : reject(new Error("Gagal membuat gambar PNG invoice."))),
       "image/png"

@@ -11,6 +11,7 @@ import { InvoicePDFData } from "@/app/components/InvoicePDFDocument";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { queryKeys, useClients, useInvoiceDetail, useInvoices, useProfile, useServices } from "@/app/lib/queries";
 import { InvoiceStatus } from "@/app/lib/types";
+import { invoiceStatus } from "@/app/lib/invoiceAccounting";
 
 interface InvoiceLineItem {
   id: string;
@@ -119,7 +120,7 @@ function EditInvoiceContent() {
     setProjectName(targetInv.project_name || "");
     setInvoiceDate(targetInv.date);
     setDueDate(targetInv.due_date);
-    setStatus(targetInv.status as InvoiceStatus);
+    setStatus(["overdue", "partial", "paid"].includes(targetInv.storedStatus) ? "unpaid" : targetInv.storedStatus);
     setNotes(targetInv.notes || "");
     setDiscount(Number(targetInv.discount) || 0);
 
@@ -176,7 +177,7 @@ function EditInvoiceContent() {
     setItems((prev) => prev.filter((item) => item.id !== id));
   };
 
-  const handleItemChange = (id: string, field: keyof InvoiceLineItem, value: any) => {
+  const handleItemChange = (id: string, field: keyof InvoiceLineItem, value: string | number) => {
     setItems((prev) =>
       prev.map((item) => (item.id === id ? { ...item, [field]: value } : item))
     );
@@ -186,6 +187,11 @@ function EditInvoiceContent() {
   const subtotal = items.reduce((acc, item) => acc + item.quantity * item.price, 0);
   const taxAmount = Math.round((Math.max(0, subtotal - discount) * taxRate) / 100);
   const total = Math.max(0, subtotal - discount + taxAmount);
+  const paidAmount = Number(targetInv?.paid_amount) || 0;
+  const previewStatus = invoiceStatus({
+    status: paidAmount > 0 ? "unpaid" : status,
+    total, paid_amount: paidAmount, due_date: dueDate,
+  });
 
   const selectedClient = clients.find((c) => c.id === selectedClientId);
   const availableQrisUrl = invoiceQrisUrl || profile?.qris_image_url || null;
@@ -194,7 +200,8 @@ function EditInvoiceContent() {
     number: invoiceNumber,
     projectName: projectName.trim() || undefined,
     language: profile?.invoice_language === "en" ? "en" : "id",
-    status,
+    status: previewStatus,
+    paidAmount,
     date: invoiceDate,
     dueDate,
     companyName: businessProfile.companyName,
@@ -232,6 +239,10 @@ function EditInvoiceContent() {
 
   const handleUpdateInvoice = async () => {
     if (!invoiceId) return;
+    if (total < paidAmount) {
+      showToast("Total invoice tidak boleh kurang dari jumlah yang sudah dibayar.", "warning");
+      return;
+    }
     const trimmedClient = clientInput.trim();
     if (!selectedClientId && !trimmedClient) {
       showToast("Pilih atau ketik nama client terlebih dahulu.", "warning");
@@ -246,7 +257,7 @@ function EditInvoiceContent() {
         client_id: selectedClientId || null,
         client_name: selectedClientId ? null : trimmedClient,
         project_name: projectName.trim() || null,
-        status,
+        status: paidAmount > 0 ? undefined : status,
         date: invoiceDate,
         due_date: dueDate,
         discount,
@@ -266,6 +277,9 @@ function EditInvoiceContent() {
       showToast(`Invoice ${invoiceNumber} berhasil diperbarui!`, "success");
       queryClient.invalidateQueries({ queryKey: queryKeys.invoices(user?.id) });
       queryClient.invalidateQueries({ queryKey: queryKeys.invoiceDetail(invoiceId) });
+      if (targetInv?.client_id && targetInv.client_id !== data.client_id) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.clientDetail(targetInv.client_id) });
+      }
       if (!selectedClientId) {
         queryClient.invalidateQueries({ queryKey: queryKeys.clients(user?.id) });
       }
@@ -281,6 +295,14 @@ function EditInvoiceContent() {
     return (
       <div className="p-12 text-center text-xs text-gray-400">
         Memuat data edit invoice dari Supabase...
+      </div>
+    );
+  }
+
+  if (!targetInv || detailError) {
+    return (
+      <div role="alert" className="p-6 text-sm text-gray-500">
+        Invoice tidak tersedia. <Link href="/invoices" className="text-brand-300 underline">Kembali ke daftar invoice</Link>
       </div>
     );
   }
@@ -369,20 +391,21 @@ function EditInvoiceContent() {
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
               />
-              <Select
-                label="Status"
-                value={status}
-                onChange={(e) => setStatus(e.target.value as InvoiceStatus)}
-                options={[
-                  { value: "draft", label: "Draft" },
-                  { value: "sent", label: "Sent" },
-                  { value: "unpaid", label: "Unpaid" },
-                  { value: "partial", label: "Partial" },
-                  { value: "paid", label: "Paid" },
-                  { value: "overdue", label: "Overdue" },
-                  { value: "cancelled", label: "Cancelled" },
-                ]}
-              />
+              {paidAmount > 0 ? (
+                <Input label="Status" value={previewStatus} readOnly className="capitalize" />
+              ) : (
+                <Select
+                  label="Status"
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value as InvoiceStatus)}
+                  options={[
+                    { value: "draft", label: "Draft" },
+                    { value: "sent", label: "Sent" },
+                    { value: "unpaid", label: "Unpaid" },
+                    { value: "cancelled", label: "Cancelled" },
+                  ]}
+                />
+              )}
               <Input
                 label="Project Name (Optional)"
                 type="text"

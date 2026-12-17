@@ -11,6 +11,7 @@ import { RecordPaymentModal } from "@/app/components/RecordPaymentModal";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { queryKeys, useInvoiceDetail, useProfile } from "@/app/lib/queries";
 import { InvoiceStatus } from "@/app/lib/types";
+import { canReceivePayment } from "@/app/lib/invoiceAccounting";
 
 export interface InvoiceInspectorProps {
   invoiceId: string;
@@ -204,7 +205,7 @@ export const InvoiceInspector: React.FC<InvoiceInspectorProps> = ({
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           {/* Quick Actions */}
           <div className="flex flex-wrap gap-1.5 pb-3 border-b border-gray-100">
-            {data.status !== "paid" && data.status !== "cancelled" && (
+            {canReceivePayment(data.status) && (
               <>
                 <Button
                   variant="primary"
@@ -236,14 +237,16 @@ export const InvoiceInspector: React.FC<InvoiceInspectorProps> = ({
               </Button>
             </Link>
             {shareData && <InvoiceShareMenu data={shareData} clientPhone={inv?.clients?.phone} />}
-            <Button
-              variant="ghost"
-              size="sm"
-              icon="solar:trash-bin-trash-linear"
-              aria-label={`Delete ${data.number}`}
-              onClick={() => onDelete(data.id)}
-              className="text-red-400 hover:bg-red-50 hover:text-red-300"
-            />
+            {data.paidAmount === 0 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                icon="solar:trash-bin-trash-linear"
+                aria-label={`Move ${data.number} to Trash`}
+                onClick={() => onDelete(data.id)}
+                className="text-red-400 hover:bg-red-50 hover:text-red-300"
+              />
+            )}
           </div>
 
           {/* Status & Client */}

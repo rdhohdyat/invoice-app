@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@iconify/react";
 import { Button, Input, Select, useToast } from "@/app/components/ui";
@@ -287,16 +288,22 @@ export default function SettingsPage() {
 
               {settingsTab === "profile" && (
                 <div className="space-y-5">
-                  <div className="flex items-center gap-3.5">
+                  <div className="flex flex-wrap items-center gap-3.5">
                     <div className="w-12 h-12 rounded-full bg-brand-100 flex items-center justify-center text-brand-300 font-semibold text-base shrink-0">
                       {(form.fullName || form.email || "?").charAt(0).toUpperCase()}
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1 basis-36">
                       <p className="text-sm font-medium text-gray-900 truncate">
                         {form.fullName || "Your Name"}
                       </p>
                       <p className="text-xs text-gray-400 truncate">{form.email}</p>
                     </div>
+                    <Link
+                      href="/settings/password"
+                      className="inline-flex min-h-11 sm:min-h-9 items-center rounded-lg border border-gray-200 px-3 text-[13px] font-medium text-gray-700 hover:bg-gray-50 active:bg-gray-100 focus-visible:outline-2 focus-visible:outline-brand-500"
+                    >
+                      Change password
+                    </Link>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

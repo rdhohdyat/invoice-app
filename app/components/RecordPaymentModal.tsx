@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button, Input, Modal, Select, useToast } from "@/app/components/ui";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { queryKeys } from "@/app/lib/queries";
+import { invoiceDay } from "@/app/lib/invoiceAccounting";
 
 export interface RecordPaymentModalProps {
   isOpen: boolean;
@@ -16,7 +17,12 @@ export interface RecordPaymentModalProps {
   paidAmount: number;
 }
 
-export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
+export function RecordPaymentModal(props: RecordPaymentModalProps) {
+  if (!props.isOpen) return null;
+  return <PaymentForm key={props.invoiceId} {...props} />;
+}
+
+const PaymentForm: React.FC<RecordPaymentModalProps> = ({
   isOpen,
   onClose,
   invoiceId,
@@ -31,26 +37,27 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
 
   const remaining = Math.max(0, total - paidAmount);
 
-  const [amount, setAmount] = useState<string>("");
-  const [paidAt, setPaidAt] = useState<string>("");
+  const [amount, setAmount] = useState(() => remaining > 0 ? String(remaining) : "");
+  const [paidAt, setPaidAt] = useState(() => invoiceDay());
   const [method, setMethod] = useState<string>("Transfer Bank");
   const [note, setNote] = useState<string>("");
   const [saving, setSaving] = useState<boolean>(false);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const today = new Date().toISOString().split("T")[0];
-    setAmount(remaining > 0 ? String(remaining) : "");
-    setPaidAt(today);
-    setMethod("Transfer Bank");
-    setNote(paidAmount === 0 ? "" : "Pelunasan");
-  }, [isOpen, remaining, paidAmount]);
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     const numericAmount = Number(amount);
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       showToast("Nominal pembayaran harus lebih dari 0.", "warning");
+      return;
+    }
+
+    if (numericAmount > remaining) {
+      showToast("Nominal melebihi sisa tagihan.", "warning");
+      return;
+    }
+    if (!paidAt || paidAt > invoiceDay()) {
+      showToast("Pilih tanggal pembayaran hari ini atau sebelumnya.", "warning");
       return;
     }
 
@@ -58,13 +65,15 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
     const { error } = await supabase.rpc("record_invoice_payment", {
       p_invoice_id: invoiceId,
       p_amount: numericAmount,
-      p_paid_at: paidAt || new Date().toISOString().split("T")[0],
+      p_paid_at: paidAt,
       p_method: method,
       p_note: note.trim() || null,
     });
 
     if (error) {
       showToast(error.message || "Gagal mencatat pembayaran.", "error");
+      queryClient.invalidateQueries({ queryKey: queryKeys.invoiceDetail(invoiceId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.invoices(user?.id) });
       setSaving(false);
       return;
     }
@@ -104,10 +113,15 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
             label="Nominal Bayar (Rp)"
             type="number"
             min="1"
+            max={remaining}
+            required
             step="1"
             placeholder="0"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={(e) => {
+              setAmount(e.target.value);
+              if (note === "Pelunasan" || note === "DP 50%") setNote("");
+            }}
           />
           <div className="flex flex-wrap gap-1.5 mt-2">
             {dp50 > 0 && paidAmount === 0 && (
@@ -141,6 +155,8 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
           <Input
             label="Tanggal Bayar"
             type="date"
+            max={invoiceDay()}
+            required
             value={paidAt}
             onChange={(e) => setPaidAt(e.target.value)}
           />
@@ -169,7 +185,7 @@ export const RecordPaymentModal: React.FC<RecordPaymentModalProps> = ({
           <Button type="button" variant="secondary" size="sm" disabled={saving} onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" size="sm" isLoading={saving}>
+          <Button type="submit" variant="primary" size="sm" isLoading={saving} disabled={remaining <= 0}>
             Save Payment
           </Button>
         </div>

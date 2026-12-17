@@ -13,6 +13,7 @@ import { RecordPaymentModal } from "@/app/components/RecordPaymentModal";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { queryKeys, useInvoiceDetail, useProfile } from "@/app/lib/queries";
 import { InvoiceStatus } from "@/app/lib/types";
+import { canReceivePayment } from "@/app/lib/invoiceAccounting";
 
 export default function InvoiceDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const resolvedParams = use(params);
@@ -116,6 +117,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
   };
 
   const handleDeletePayment = async (paymentId: string) => {
+    if (deletingPaymentId || !window.confirm("Hapus catatan pembayaran ini dan hitung ulang sisa tagihan?")) return;
     setDeletingPaymentId(paymentId);
     const { error } = await supabase.rpc("delete_invoice_payment", {
       p_payment_id: paymentId,
@@ -267,7 +269,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
             Print
           </Button>
           <InvoiceShareMenu data={invoiceData} clientPhone={inv?.clients?.phone} />
-          {currentStatus !== "paid" && currentStatus !== "cancelled" && (
+          {canReceivePayment(currentStatus) && (
             <>
               <Button
                 variant="secondary"

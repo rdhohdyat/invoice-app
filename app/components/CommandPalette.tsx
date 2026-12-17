@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Icon } from "@iconify/react";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { StatusBadge } from "@/app/components/ui";
+import { invoiceStatus } from "@/app/lib/invoiceAccounting";
 
 export interface CommandPaletteProps {
   isOpen: boolean;
@@ -118,8 +119,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
         const [invRes, cliRes, srvRes] = await Promise.all([
           supabase
             .from("invoices")
-            .select("id, number, project_name, total, status, clients(name, company)")
+            .select("*, clients(name, company)")
             .eq("user_id", user.id)
+            .is("deleted_at", null)
             .or(`number.ilike.%${safeQuery}%,project_name.ilike.%${safeQuery}%`)
             .limit(5),
           supabase
@@ -138,7 +140,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
 
         const items: PaletteItem[] = [];
 
-        (invRes.data || []).forEach((inv: any) => {
+        (invRes.data || []).forEach(inv => {
           const clientLabel = inv.clients?.name || inv.clients?.company || "Unspecified Client";
           items.push({
             id: `inv-${inv.id}`,
@@ -146,7 +148,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
             label: inv.number,
             subtitle: inv.project_name ? `${inv.project_name} · ${clientLabel}` : clientLabel,
             meta: `Rp ${(Number(inv.total) || 0).toLocaleString("id-ID")}`,
-            status: inv.status,
+            status: invoiceStatus(inv),
             icon: "solar:bill-list-bold-duotone",
             href: `/invoices/${inv.id}`,
           });

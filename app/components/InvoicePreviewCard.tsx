@@ -19,7 +19,7 @@ export const InvoicePreviewCard: React.FC<InvoicePreviewCardProps> = ({ data, co
   return (
     <div
       className={`bg-surface border border-gray-100 rounded-xl2 shadow-card mx-auto print:shadow-none print:border-none print:p-0 print:max-w-none ${
-        compact ? "p-4 sm:p-5" : "p-4 sm:p-5 max-w-2xl"
+        compact ? "p-4 sm:p-5" : "invoice-paper p-4 sm:p-5 max-w-2xl"
       }`}
     >
       <div className={`flex flex-col sm:flex-row sm:justify-between gap-3 ${compact ? "mb-4" : "mb-4"}`}>
@@ -104,7 +104,7 @@ export const InvoicePreviewCard: React.FC<InvoicePreviewCardProps> = ({ data, co
         </tbody>
       </table>
 
-      <div className="flex justify-end mb-3.5">
+      <div className="invoice-summary flex justify-end mb-3.5">
         <div className="w-full sm:w-60 space-y-1 text-xs">
           <div className="flex justify-between text-gray-400">
             <span>{labels.subtotal}</span>

@@ -8,6 +8,7 @@ import { Icon } from "@iconify/react";
 import { Button, ComboboxOption, CreatableCombobox, useToast } from "@/app/components/ui";
 import { InvoicePreviewCard } from "@/app/components/InvoicePreviewCard";
 import { InvoicePDFData } from "@/app/components/InvoicePDFDocument";
+import { invoiceDay } from "@/app/lib/invoiceAccounting";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { queryKeys, useClients, useProfile, useServices } from "@/app/lib/queries";
 
@@ -63,9 +64,9 @@ export default function CreateInvoicePage() {
   const [selectedClientId, setSelectedClientId] = useState<string>("");
   const [clientInput, setClientInput] = useState<string>("");
   const [projectName, setProjectName] = useState<string>("");
-  const [date, setDate] = useState<string>(new Date().toISOString().split("T")[0]);
-  const [dueDate, setDueDate] = useState<string>(
-    new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split("T")[0]
+  const [date, setDate] = useState<string>(() => invoiceDay());
+  const [dueDate, setDueDate] = useState<string>(() =>
+    invoiceDay(new Date(Date.now() + 14 * 24 * 60 * 60 * 1000))
   );
   const [items, setItems] = useState<InvoiceFormItem[]>([
     { id: "1", description: "Website Development", quantity: 1, price: 3000000 },
@@ -161,7 +162,7 @@ export default function CreateInvoicePage() {
     );
   };
 
-  const handleSaveInvoice = async (status: "draft" | "sent" | "paid" = "sent") => {
+  const handleSaveInvoice = async (status: "draft" | "sent" = "sent") => {
     const trimmedClient = clientInput.trim();
     if (!selectedClientId && !trimmedClient) {
       showToast("Pilih atau ketik nama client terlebih dahulu.", "warning");

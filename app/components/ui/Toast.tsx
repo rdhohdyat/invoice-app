@@ -39,6 +39,7 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       {children}
       <Toaster
         position="top-right"
+        containerClassName="max-md:mt-12"
         toastOptions={{
           duration: 3500,
           style: {

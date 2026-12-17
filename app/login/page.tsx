@@ -51,7 +51,7 @@ function LoginContent() {
     setIsResetting(true);
     const supabase = createClient();
     const { error } = await supabase.auth.resetPasswordForEmail(resetEmail.trim(), {
-      redirectTo: `${window.location.origin}/auth/callback?next=/settings`,
+      redirectTo: `${window.location.origin}/auth/callback?next=/settings/password`,
     });
 
     if (error) {

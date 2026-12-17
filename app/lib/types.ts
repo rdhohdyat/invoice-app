@@ -62,6 +62,7 @@ export interface Invoice {
   tax: number;
   total: number;
   paid_amount?: number;
+  deleted_at?: string | null;
   bank_name?: string | null;
   account_number?: string | null;
   account_holder?: string | null;

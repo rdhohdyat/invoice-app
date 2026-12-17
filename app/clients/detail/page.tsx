@@ -97,10 +97,10 @@ function ClientDetailContent() {
     let paidSum = 0;
     let outSum = 0;
 
-    const mapped: ClientInvoice[] = invData.map((inv) => {
+    const mapped: ClientInvoice[] = [];
+    for (const inv of invData) {
       const amt = Number(inv.total) || 0;
-      const rawPaid = Number(inv.paid_amount) || 0;
-      const paidAmt = inv.status === "paid" && rawPaid === 0 ? amt : Math.min(amt, rawPaid);
+      const paidAmt = Number(inv.paid_amount) || 0;
       const remaining = Math.max(0, amt - paidAmt);
 
       if (inv.status !== "draft" && inv.status !== "cancelled") {
@@ -114,14 +114,14 @@ function ClientDetailContent() {
       ) {
         outSum += remaining;
       }
-      return {
+      mapped.push({
         id: inv.id,
         number: inv.number,
         date: inv.date,
         amount: amt,
         status: inv.status as InvoiceStatus,
-      };
-    });
+      });
+    }
 
     return {
       invoices: mapped,

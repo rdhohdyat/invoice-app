@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Icon } from "@iconify/react";
@@ -20,6 +21,7 @@ const pageTitles: Record<string, string> = {
   "/invoices/edit": "Edit Invoice",
   "/services": "Services",
   "/settings": "Settings",
+  "/settings/password": "Settings",
 };
 
 // Sidebar destinations, grouped by what the user is doing. Invoices come
@@ -47,17 +49,85 @@ const SHORTCUTS = [
 
 const SIDEBAR_STORAGE_KEY = "fim.sidebarCollapsed";
 
+function MobileMenuIcon({ close = false }: { close?: boolean }) {
+  return (
+    <span className="grid size-8 place-items-center rounded-lg bg-gray-50 text-gray-800 transition-colors group-hover:bg-gray-100 group-active:bg-brand-100 group-active:text-brand-300 group-focus-visible:ring-2 group-focus-visible:ring-brand-500">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <path
+          d={close ? "M5 5l10 10M15 5L5 15" : "M3 5h14M3 10h14M3 15h9"}
+          stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"
+        />
+      </svg>
+    </span>
+  );
+}
+
+function SidebarLinks({
+  collapsed = false,
+  onNavigate,
+}: {
+  collapsed?: boolean;
+  onNavigate?: () => void;
+}) {
+  const pathname = usePathname();
+  const isActive = (href: string) =>
+    href === "/" ? pathname === "/" || pathname === "/dashboard" : pathname.startsWith(href);
+
+  return NAV_GROUPS.map((group) => (
+    <div key={group.label} className={collapsed ? "mb-3" : "mb-4 max-md:[@media(max-height:32rem)]:mb-1"}>
+      {!collapsed && (
+        <p className="px-2.5 mb-1 text-[11px] font-medium text-gray-400 max-md:[@media(max-height:32rem)]:hidden">
+          {group.label}
+        </p>
+      )}
+      <ul className="space-y-0.5 max-md:space-y-1">
+        {group.items.map((item) => {
+          const active = isActive(item.href);
+          return (
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                onClick={onNavigate}
+                title={collapsed ? item.label : undefined}
+                aria-label={collapsed ? item.label : undefined}
+                aria-current={active ? "page" : undefined}
+                className={`relative flex items-center rounded-lg py-2 text-[13px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 max-md:min-h-11 max-md:active:bg-gray-100 ${
+                  collapsed ? "justify-center px-0" : "gap-2.5 px-2.5"
+                } ${
+                  active
+                    ? "bg-gray-100 text-gray-900 font-semibold"
+                    : "text-gray-600 font-medium hover:bg-gray-50 hover:text-gray-900"
+                }`}
+              >
+                {active && (
+                  <span aria-hidden className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-brand-500" />
+                )}
+                <Icon
+                  icon={item.icon}
+                  className={`text-lg shrink-0 ${active ? "text-brand-500" : ""}`}
+                  aria-hidden="true"
+                />
+                {!collapsed && <span>{item.label}</span>}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  ));
+}
+
 export default function SidebarLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const mobileMenuRef = useRef<HTMLDialogElement>(null);
+  const closeMobileMenu = () => mobileMenuRef.current?.close();
   const { user, supabase } = useAuth();
   const queryClient = useQueryClient();
   const { data: profile } = useProfile();
@@ -104,25 +174,27 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
     }
   }, []);
 
-  // Escape closes the mobile menu and returns focus to its trigger.
+  // A persistent layout can switch routes or reach desktop width with the menu open.
   useEffect(() => {
-    if (!mobileMenuOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setMobileMenuOpen(false);
-        menuButtonRef.current?.focus();
-      }
+    const menu = mobileMenuRef.current;
+    if (!menu) return;
+    const desktop = window.matchMedia("(min-width: 48rem)");
+    const onResize = () => {
+      if (desktop.matches) menu.close();
     };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [mobileMenuOpen]);
+    desktop.addEventListener("change", onResize);
+    return () => {
+      desktop.removeEventListener("change", onResize);
+      menu.close();
+    };
+  }, [pathname]);
 
   // Global desktop shortcuts: Ctrl+K, Ctrl+B, N, ?
   useEffect(() => {
     if (isAuthPage) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!e.key) return;
+      if (!e.key || mobileMenuRef.current?.open) return;
       const key = e.key.toLowerCase();
 
       if ((e.ctrlKey || e.metaKey) && key === "k") {
@@ -170,15 +242,12 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
     pageTitles[pathname] ||
     (pathname.startsWith("/invoices/") ? "Invoice Detail" : "Dashboard");
 
-  const isActive = (href: string) =>
-    href === "/" ? pathname === "/" || pathname === "/dashboard" : pathname.startsWith(href);
-
   return (
     <div className="flex flex-col md:flex-row min-h-screen md:h-screen md:overflow-hidden bg-background text-gray-800 antialiased">
       {/* Sidebar Desktop */}
       <aside
         className={`hidden md:flex md:flex-col shrink-0 bg-surface border-r border-gray-100 md:h-full md:overflow-y-auto py-4 select-none print:hidden transition-[width] duration-150 ${
-          sidebarCollapsed ? "w-16 px-2" : "w-56 px-3"
+          sidebarCollapsed ? "w-16 px-2" : "w-60 px-3"
         }`}
       >
         <Link
@@ -204,45 +273,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
         </Link>
 
         <nav aria-label="Main" className="flex-1">
-          {NAV_GROUPS.map((group) => (
-            <div key={group.label} className={sidebarCollapsed ? "mb-3" : "mb-4"}>
-              {!sidebarCollapsed && (
-                <p className="px-2.5 mb-1 text-[11px] font-medium text-gray-400">{group.label}</p>
-              )}
-              <ul className="space-y-0.5">
-                {group.items.map((item) => {
-                  const active = isActive(item.href);
-                  return (
-                    <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        title={sidebarCollapsed ? item.label : undefined}
-                        aria-label={sidebarCollapsed ? item.label : undefined}
-                        aria-current={active ? "page" : undefined}
-                        className={`relative flex items-center rounded-lg py-2 text-[13px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
-                          sidebarCollapsed ? "justify-center px-0" : "gap-2.5 px-2.5"
-                        } ${
-                          active
-                            ? "bg-gray-100 text-gray-900 font-semibold"
-                            : "text-gray-600 font-medium hover:bg-gray-50 hover:text-gray-900"
-                        }`}
-                      >
-                        {active && (
-                          <span aria-hidden className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-brand-500" />
-                        )}
-                        <Icon
-                          icon={item.icon}
-                          className={`text-lg shrink-0 ${active ? "text-brand-500" : ""}`}
-                          aria-hidden="true"
-                        />
-                        {!sidebarCollapsed && <span>{item.label}</span>}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          ))}
+          <SidebarLinks collapsed={sidebarCollapsed} />
         </nav>
 
         <div className="space-y-0.5 pt-2 border-t border-gray-100">
@@ -283,21 +314,17 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
       <div className="flex-1 min-w-0 flex flex-col md:h-full md:overflow-hidden">
         {/* Compact Top Toolbar */}
         <header className="sticky top-0 z-20 h-12 md:h-12 shrink-0 bg-background border-b border-gray-100 px-4 md:px-6 flex items-center justify-between gap-3 select-none print:hidden">
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0">
             <button
-              ref={menuButtonRef}
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
-              aria-expanded={mobileMenuOpen}
+              type="button"
+              onClick={() => mobileMenuRef.current?.showModal()}
+              aria-label="Open menu"
+              title="Menu"
+              aria-haspopup="dialog"
               aria-controls="mobile-nav"
-              className="md:hidden h-11 min-w-[44px] px-3 rounded-lg bg-surface border border-gray-200 flex items-center justify-center gap-1.5 text-xs font-medium text-gray-700"
+              className="group -ml-1.5 grid size-11 shrink-0 place-items-center md:hidden"
             >
-              <Icon
-                icon={mobileMenuOpen ? "solar:close-bold" : "solar:hamburger-menu-linear"}
-                className="text-lg text-gray-600"
-                aria-hidden="true"
-              />
-              <span>Menu</span>
+              <MobileMenuIcon />
             </button>
             <h2 className="font-semibold text-gray-900 text-sm md:text-base truncate">{currentTitle}</h2>
           </div>
@@ -335,47 +362,51 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
         </header>
 
         {/* Mobile Navigation Menu */}
-        {mobileMenuOpen && (
-          <nav
-            id="mobile-nav"
-            aria-label="Main"
-            className="md:hidden bg-surface border-b border-gray-100 px-3 py-3 print:hidden"
-          >
-            {NAV_GROUPS.flatMap((g) => g.items).map((item) => {
-              const active = isActive(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={active ? "page" : undefined}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={`flex items-center gap-3 px-3 py-3 rounded-lg text-sm ${
-                    active
-                      ? "bg-gray-100 text-gray-900 font-semibold"
-                      : "text-gray-700 font-medium hover:bg-gray-50"
-                  }`}
+        <dialog
+          ref={mobileMenuRef}
+          id="mobile-nav"
+          aria-label="Menu"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closeMobileMenu();
+          }}
+          className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-transparent p-0 text-gray-800 backdrop:bg-black/60 print:hidden"
+        >
+          <div className="flex h-full w-80 max-w-[calc(100%-3rem)] flex-col bg-surface border-r border-gray-100 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-gray-100 pl-5 pr-2.5 py-3.5 [@media(max-height:32rem)]:py-1">
+              <div className="flex items-center gap-3">
+                <Image src="/fim-icon.png" alt="" width={32} height={32} unoptimized />
+                <div>
+                  <p className="text-base font-bold leading-5 text-gray-900">FIM</p>
+                  <p className="text-xs text-gray-400">Invoice Manager</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeMobileMenu}
+                aria-label="Close menu"
+                className="group grid size-11 shrink-0 place-items-center"
+              >
+                <MobileMenuIcon close />
+              </button>
+            </div>
+            <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-3 pt-4 [@media(max-height:32rem)]:pt-2">
+              <SidebarLinks onNavigate={closeMobileMenu} />
+              <div className="mt-auto shrink-0 border-t border-gray-100 py-2 [@media(max-height:32rem)]:py-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMobileMenu();
+                    setLogoutModalOpen(true);
+                  }}
+                  className="w-full flex items-center min-h-11 gap-2.5 px-2.5 rounded-lg text-[13px] font-medium text-gray-500 transition-colors hover:bg-red-50 hover:text-red-400 active:bg-red-50 active:text-red-400 focus-visible:ring-2 focus-visible:ring-brand-500"
                 >
-                  <Icon
-                    icon={item.icon}
-                    className={`text-lg ${active ? "text-brand-500" : ""}`}
-                    aria-hidden="true"
-                  />
-                  {item.label}
-                </Link>
-              );
-            })}
-            <button
-              onClick={() => {
-                setMobileMenuOpen(false);
-                setLogoutModalOpen(true);
-              }}
-              className="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm font-medium text-red-400 hover:bg-red-50 cursor-pointer"
-            >
-              <Icon icon="solar:logout-3-bold-duotone" className="text-lg" aria-hidden="true" />
-              Logout
-            </button>
-          </nav>
-        )}
+                  <Icon icon="solar:logout-3-bold-duotone" className="text-lg shrink-0" aria-hidden="true" />
+                  Logout
+                </button>
+              </div>
+            </nav>
+          </div>
+        </dialog>
 
         <main className="p-4 md:p-6 flex-1 md:overflow-y-auto">{children}</main>
 
