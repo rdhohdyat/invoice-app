@@ -33,7 +33,18 @@ export interface Service {
   created_at: string;
 }
 
-export type InvoiceStatus = "draft" | "sent" | "paid" | "unpaid" | "overdue" | "cancelled";
+export type InvoiceStatus = "draft" | "sent" | "paid" | "unpaid" | "partial" | "overdue" | "cancelled";
+
+export interface InvoicePayment {
+  id: string;
+  invoice_id: string;
+  user_id: string;
+  amount: number;
+  paid_at: string;
+  method: string | null;
+  note: string | null;
+  created_at: string;
+}
 
 export interface Invoice {
   id: string;
@@ -49,6 +60,7 @@ export interface Invoice {
   tax_rate: number;
   tax: number;
   total: number;
+  paid_amount?: number;
   bank_name?: string | null;
   account_number?: string | null;
   account_holder?: string | null;

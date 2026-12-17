@@ -19,6 +19,7 @@ export interface InvoiceDisplayItem {
   date: string;
   dueDate: string;
   amount: number;
+  paidAmount: number;
   status: InvoiceStatus;
 }
 
@@ -64,6 +65,7 @@ export default function InvoicesPage() {
       date: inv.date,
       dueDate: inv.due_date,
       amount: Number(inv.total) || 0,
+      paidAmount: Number(inv.paid_amount) || 0,
       status: inv.status as InvoiceStatus,
     }));
   }, [rawInvoices]);
@@ -90,10 +92,9 @@ export default function InvoicesPage() {
   };
 
   const handleMarkAsPaid = async (inv: InvoiceDisplayItem) => {
-    const { error: updErr } = await supabase
-      .from("invoices")
-      .update({ status: "paid" })
-      .eq("id", inv.id);
+    const { error: updErr } = await supabase.rpc("mark_invoice_as_paid", {
+      p_invoice_id: inv.id,
+    });
 
     if (updErr) {
       showToast(updErr.message || "Could not update invoice status.", "error");
@@ -208,7 +209,7 @@ export default function InvoicesPage() {
             />
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {["All", "Draft", "Sent", "Unpaid", "Paid", "Overdue", "Cancelled"].map((status) => (
+            {["All", "Draft", "Sent", "Unpaid", "Partial", "Paid", "Overdue", "Cancelled"].map((status) => (
               <button
                 key={status}
                 onClick={() => setFilterStatus(status)}
@@ -355,8 +356,13 @@ export default function InvoicesPage() {
                         </td>
                         <td className="px-4 py-3 md:py-2 text-gray-500 whitespace-nowrap">{inv.date}</td>
                         <td className="px-4 py-3 md:py-2 text-gray-500 whitespace-nowrap">{inv.dueDate}</td>
-                        <td className="px-4 py-3 md:py-2 text-gray-800 font-medium whitespace-nowrap">
-                          Rp {inv.amount.toLocaleString("id-ID")}
+                        <td className="px-4 py-3 md:py-2 text-gray-800 font-medium whitespace-nowrap tabular-nums">
+                          <div>Rp {inv.amount.toLocaleString("id-ID")}</div>
+                          {inv.status === "partial" && inv.amount - inv.paidAmount > 0 && (
+                            <div className="text-[11px] font-normal text-gray-400">
+                              Sisa Rp {Math.max(0, inv.amount - inv.paidAmount).toLocaleString("id-ID")}
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-3 md:py-2">
                           <StatusBadge status={inv.status} />

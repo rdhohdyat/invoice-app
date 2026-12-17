@@ -376,6 +376,7 @@ function EditInvoiceContent() {
                   { value: "draft", label: "Draft" },
                   { value: "sent", label: "Sent" },
                   { value: "unpaid", label: "Unpaid" },
+                  { value: "partial", label: "Partial" },
                   { value: "paid", label: "Paid" },
                   { value: "overdue", label: "Overdue" },
                   { value: "cancelled", label: "Cancelled" },

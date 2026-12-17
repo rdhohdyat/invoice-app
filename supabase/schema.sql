@@ -404,3 +404,186 @@ CREATE INDEX IF NOT EXISTS idx_invoices_user_due_date ON invoices(user_id, due_d
 CREATE INDEX IF NOT EXISTS idx_invoice_items_invoice_id ON invoice_items(invoice_id);
 
 ALTER FUNCTION public.handle_new_user() SET search_path = public;
+
+-- 006: Partial Payments (DP & Pelunasan) & RPCs
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS paid_amount NUMERIC NOT NULL DEFAULT 0;
+
+ALTER TABLE invoices DROP CONSTRAINT IF EXISTS invoices_status_check;
+ALTER TABLE invoices
+  ADD CONSTRAINT invoices_status_check
+  CHECK (status IN ('draft','sent','paid','unpaid','partial','overdue','cancelled'));
+
+CREATE TABLE IF NOT EXISTS invoice_payments (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  invoice_id UUID REFERENCES invoices(id) ON DELETE CASCADE NOT NULL,
+  user_id UUID REFERENCES auth.users(id) ON DELETE CASCADE NOT NULL,
+  amount NUMERIC NOT NULL CHECK (amount > 0),
+  paid_at DATE NOT NULL DEFAULT CURRENT_DATE,
+  method TEXT,
+  note TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+ALTER TABLE invoice_payments ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users can view own invoice payments" ON invoice_payments;
+CREATE POLICY "Users can view own invoice payments" ON invoice_payments
+  FOR SELECT USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can insert own invoice payments" ON invoice_payments;
+CREATE POLICY "Users can insert own invoice payments" ON invoice_payments
+  FOR INSERT WITH CHECK (
+    auth.uid() = user_id
+    AND EXISTS (
+      SELECT 1 FROM invoices
+      WHERE invoices.id = invoice_payments.invoice_id AND invoices.user_id = auth.uid()
+    )
+  );
+
+DROP POLICY IF EXISTS "Users can delete own invoice payments" ON invoice_payments;
+CREATE POLICY "Users can delete own invoice payments" ON invoice_payments
+  FOR DELETE USING (auth.uid() = user_id);
+
+CREATE INDEX IF NOT EXISTS idx_invoice_payments_invoice_id ON invoice_payments(invoice_id);
+CREATE INDEX IF NOT EXISTS idx_invoice_payments_user_id ON invoice_payments(user_id);
+
+CREATE OR REPLACE FUNCTION record_invoice_payment(
+  p_invoice_id UUID,
+  p_amount NUMERIC,
+  p_paid_at DATE DEFAULT CURRENT_DATE,
+  p_method TEXT DEFAULT NULL,
+  p_note TEXT DEFAULT NULL
+)
+RETURNS invoices
+LANGUAGE plpgsql
+SECURITY INVOKER
+AS $$
+DECLARE
+  v_user UUID := auth.uid();
+  v_inv invoices;
+  v_paid NUMERIC;
+BEGIN
+  IF v_user IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
+  IF p_amount IS NULL OR p_amount <= 0 THEN
+    RAISE EXCEPTION 'Nominal pembayaran harus lebih dari 0';
+  END IF;
+
+  SELECT * INTO v_inv FROM invoices WHERE id = p_invoice_id AND user_id = v_user;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Invoice tidak ditemukan';
+  END IF;
+
+  INSERT INTO invoice_payments (invoice_id, user_id, amount, paid_at, method, note)
+  VALUES (
+    p_invoice_id,
+    v_user,
+    p_amount,
+    COALESCE(p_paid_at, CURRENT_DATE),
+    NULLIF(TRIM(COALESCE(p_method, '')), ''),
+    NULLIF(TRIM(COALESCE(p_note, '')), '')
+  );
+
+  SELECT COALESCE(SUM(amount), 0) INTO v_paid
+  FROM invoice_payments
+  WHERE invoice_id = p_invoice_id;
+
+  UPDATE invoices SET
+    paid_amount = v_paid,
+    status = CASE
+      WHEN v_paid >= total THEN 'paid'
+      WHEN v_paid > 0 THEN 'partial'
+      ELSE status
+    END
+  WHERE id = p_invoice_id
+  RETURNING * INTO v_inv;
+
+  RETURN v_inv;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION delete_invoice_payment(p_payment_id UUID)
+RETURNS invoices
+LANGUAGE plpgsql
+SECURITY INVOKER
+AS $$
+DECLARE
+  v_user UUID := auth.uid();
+  v_invoice_id UUID;
+  v_paid NUMERIC;
+  v_inv invoices;
+BEGIN
+  IF v_user IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  SELECT invoice_id INTO v_invoice_id
+  FROM invoice_payments
+  WHERE id = p_payment_id AND user_id = v_user;
+
+  IF v_invoice_id IS NULL THEN
+    RAISE EXCEPTION 'Data pembayaran tidak ditemukan';
+  END IF;
+
+  DELETE FROM invoice_payments WHERE id = p_payment_id AND user_id = v_user;
+
+  SELECT COALESCE(SUM(amount), 0) INTO v_paid
+  FROM invoice_payments
+  WHERE invoice_id = v_invoice_id;
+
+  UPDATE invoices SET
+    paid_amount = v_paid,
+    status = CASE
+      WHEN v_paid >= total THEN 'paid'
+      WHEN v_paid > 0 THEN 'partial'
+      WHEN status IN ('paid', 'partial') THEN 'unpaid'
+      ELSE status
+    END
+  WHERE id = v_invoice_id
+  RETURNING * INTO v_inv;
+
+  RETURN v_inv;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION mark_invoice_as_paid(p_invoice_id UUID)
+RETURNS invoices
+LANGUAGE plpgsql
+SECURITY INVOKER
+AS $$
+DECLARE
+  v_user UUID := auth.uid();
+  v_inv invoices;
+  v_remaining NUMERIC;
+  v_paid NUMERIC;
+BEGIN
+  IF v_user IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated';
+  END IF;
+
+  SELECT * INTO v_inv FROM invoices WHERE id = p_invoice_id AND user_id = v_user;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Invoice tidak ditemukan';
+  END IF;
+
+  v_remaining := GREATEST(0, v_inv.total - v_inv.paid_amount);
+
+  IF v_remaining > 0 THEN
+    INSERT INTO invoice_payments (invoice_id, user_id, amount, paid_at, method, note)
+    VALUES (p_invoice_id, v_user, v_remaining, CURRENT_DATE, NULL, 'Pelunasan');
+  END IF;
+
+  SELECT COALESCE(SUM(amount), 0) INTO v_paid
+  FROM invoice_payments
+  WHERE invoice_id = p_invoice_id;
+
+  UPDATE invoices SET
+    paid_amount = GREATEST(v_paid, v_inv.total),
+    status = 'paid'
+  WHERE id = p_invoice_id
+  RETURNING * INTO v_inv;
+
+  RETURN v_inv;
+END;
+$$;

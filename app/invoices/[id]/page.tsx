@@ -9,6 +9,7 @@ import { pdf } from "@react-pdf/renderer";
 import { InvoicePDFData, InvoicePDFDocument } from "@/app/components/InvoicePDFDocument";
 import { InvoicePreviewCard } from "@/app/components/InvoicePreviewCard";
 import { InvoiceShareMenu } from "@/app/components/InvoiceShareMenu";
+import { RecordPaymentModal } from "@/app/components/RecordPaymentModal";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { queryKeys, useInvoiceDetail, useProfile } from "@/app/lib/queries";
 import { InvoiceStatus } from "@/app/lib/types";
@@ -28,6 +29,8 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
   } = useInvoiceDetail(invoiceId);
 
   const [isExporting, setIsExporting] = useState(false);
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [deletingPaymentId, setDeletingPaymentId] = useState<string | null>(null);
   const { showToast } = useToast();
 
   const loadState: "loading" | "ready" | "not-found" | "error" =
@@ -86,10 +89,9 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
   }, [inv, profile, user]);
 
   const handleMarkAsPaid = async () => {
-    const { error } = await supabase
-      .from("invoices")
-      .update({ status: "paid" })
-      .eq("id", invoiceId);
+    const { error } = await supabase.rpc("mark_invoice_as_paid", {
+      p_invoice_id: invoiceId,
+    });
 
     if (error) {
       showToast(error.message || "Gagal memperbarui status invoice.", "error");
@@ -97,7 +99,28 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       showToast("Invoice berhasil ditandai sebagai PAID!", "success");
       queryClient.invalidateQueries({ queryKey: queryKeys.invoiceDetail(invoiceId) });
       queryClient.invalidateQueries({ queryKey: queryKeys.invoices(user?.id) });
+      if (inv?.client_id) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.clientDetail(inv.client_id) });
+      }
     }
+  };
+
+  const handleDeletePayment = async (paymentId: string) => {
+    setDeletingPaymentId(paymentId);
+    const { error } = await supabase.rpc("delete_invoice_payment", {
+      p_payment_id: paymentId,
+    });
+    if (error) {
+      showToast(error.message || "Gagal menghapus catatan pembayaran.", "error");
+    } else {
+      showToast("Catatan pembayaran dihapus.", "info");
+      queryClient.invalidateQueries({ queryKey: queryKeys.invoiceDetail(invoiceId) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.invoices(user?.id) });
+      if (inv?.client_id) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.clientDetail(inv.client_id) });
+      }
+    }
+    setDeletingPaymentId(null);
   };
 
   const handleDownloadPDF = async () => {
@@ -234,10 +257,20 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
             Print
           </Button>
           <InvoiceShareMenu data={invoiceData} clientPhone={inv?.clients?.phone} />
-          {currentStatus !== "paid" && (
-            <Button variant="primary" size="sm" icon="solar:check-circle-bold" onClick={handleMarkAsPaid}>
-              Mark as Paid
-            </Button>
+          {currentStatus !== "paid" && currentStatus !== "cancelled" && (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon="solar:wallet-money-linear"
+                onClick={() => setIsPaymentModalOpen(true)}
+              >
+                Record Payment
+              </Button>
+              <Button variant="primary" size="sm" icon="solar:check-circle-bold" onClick={handleMarkAsPaid}>
+                Mark as Paid
+              </Button>
+            </>
           )}
         </div>
       </div>
@@ -260,6 +293,59 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
 
       {/* On-screen Preview Card */}
       <InvoicePreviewCard data={invoiceData} />
+
+      {/* Payment History (never printed) */}
+      {(inv?.invoice_payments?.length || 0) > 0 && (
+        <div className="max-w-2xl mx-auto mt-4 bg-surface border border-gray-100 rounded-xl2 p-4 print:hidden">
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <h2 className="text-xs font-semibold text-gray-900">Riwayat Pembayaran</h2>
+            <span className="text-xs text-gray-400 tabular-nums">
+              Terbayar Rp {(Number(inv?.paid_amount) || 0).toLocaleString("id-ID")} dari Rp{" "}
+              {invoiceData.total.toLocaleString("id-ID")}
+            </span>
+          </div>
+          <div className="divide-y divide-gray-100">
+            {[...(inv?.invoice_payments || [])]
+              .sort((a, b) => a.paid_at.localeCompare(b.paid_at))
+              .map((pay) => (
+                <div key={pay.id} className="flex items-center justify-between gap-3 py-2 text-xs">
+                  <div className="min-w-0">
+                    <p className="font-medium text-gray-800 truncate">
+                      {pay.note || "Pembayaran"}
+                      {pay.method ? ` · ${pay.method}` : ""}
+                    </p>
+                    <p className="text-[11px] text-gray-400 tabular-nums">{pay.paid_at}</p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-semibold text-brand-400 tabular-nums">
+                      Rp {(Number(pay.amount) || 0).toLocaleString("id-ID")}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={deletingPaymentId === pay.id}
+                      onClick={() => handleDeletePayment(pay.id)}
+                      aria-label="Hapus catatan pembayaran"
+                      title="Hapus pembayaran"
+                      className="p-1 rounded-md text-gray-400 hover:text-red-400 hover:bg-red-50 cursor-pointer disabled:opacity-50"
+                    >
+                      <Icon icon="solar:trash-bin-trash-linear" className="text-sm" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+          </div>
+        </div>
+      )}
+
+      <RecordPaymentModal
+        isOpen={isPaymentModalOpen}
+        onClose={() => setIsPaymentModalOpen(false)}
+        invoiceId={invoiceId}
+        invoiceNumber={invoiceData.number}
+        clientId={inv?.client_id}
+        total={invoiceData.total}
+        paidAmount={Number(inv?.paid_amount) || 0}
+      />
     </div>
   );
 }
