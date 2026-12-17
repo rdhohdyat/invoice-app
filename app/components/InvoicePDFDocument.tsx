@@ -89,8 +89,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 12,
-    backgroundColor: "#e8fdf4",
-    color: "#00824d",
     fontSize: 8,
     fontWeight: "bold",
   },
@@ -206,7 +204,26 @@ const styles = StyleSheet.create({
   },
 });
 
-export const InvoicePDFDocument: React.FC<{ data: InvoicePDFData }> = ({ data }) => (
+function getStatusBadgeColors(status: string): { backgroundColor: string; color: string } {
+  switch (status.toLowerCase()) {
+    case "paid":
+      return { backgroundColor: "#e8fdf4", color: "#00824d" };
+    case "unpaid":
+      return { backgroundColor: "#fef3c7", color: "#b45309" };
+    case "sent":
+      return { backgroundColor: "#e0f2fe", color: "#0369a1" };
+    case "overdue":
+      return { backgroundColor: "#fee2e2", color: "#b91c1c" };
+    case "cancelled":
+      return { backgroundColor: "#f3f4f6", color: "#6b7280" };
+    default:
+      return { backgroundColor: "#f3f4f6", color: "#4b5563" };
+  }
+}
+
+export const InvoicePDFDocument: React.FC<{ data: InvoicePDFData }> = ({ data }) => {
+  const badgeColors = getStatusBadgeColors(data.status);
+  return (
   <Document>
     <Page size="A4" style={styles.page}>
       {/* Header */}
@@ -226,7 +243,7 @@ export const InvoicePDFDocument: React.FC<{ data: InvoicePDFData }> = ({ data })
               Project: {data.projectName}
             </Text>
           ) : null}
-          <View style={styles.statusBadge}>
+          <View style={[styles.statusBadge, { backgroundColor: badgeColors.backgroundColor, color: badgeColors.color }]}>
             <Text>{data.status.toUpperCase()}</Text>
           </View>
         </View>
@@ -326,4 +343,5 @@ export const InvoicePDFDocument: React.FC<{ data: InvoicePDFData }> = ({ data })
       </View>
     </Page>
   </Document>
-);
+  );
+};
