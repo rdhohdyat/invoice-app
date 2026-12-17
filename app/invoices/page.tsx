@@ -212,9 +212,10 @@ export default function InvoicesPage() {
                         <Link
                           href={`/invoices/${inv.id}`}
                           title="View Invoice"
-                          className="w-8 h-8 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-brand-600 cursor-pointer"
+                          aria-label={`View invoice ${inv.number}`}
+                          className="w-11 h-11 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-brand-600 cursor-pointer"
                         >
-                          <Icon icon="solar:eye-linear" />
+                          <Icon icon="solar:eye-linear" aria-hidden="true" />
                         </Link>
                         <button
                           onClick={() => {
@@ -222,9 +223,10 @@ export default function InvoicesPage() {
                             setActiveModal("modal-delete");
                           }}
                           title="Delete Invoice"
-                          className="w-8 h-8 rounded-lg hover:bg-red-50 flex items-center justify-center text-gray-400 hover:text-red-600 cursor-pointer"
+                          aria-label={`Delete invoice ${inv.number}`}
+                          className="w-11 h-11 rounded-lg hover:bg-red-50 flex items-center justify-center text-gray-400 hover:text-red-400 cursor-pointer"
                         >
-                          <Icon icon="solar:trash-bin-trash-linear" />
+                          <Icon icon="solar:trash-bin-trash-linear" aria-hidden="true" />
                         </button>
                       </div>
                     </td>

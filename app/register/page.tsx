@@ -19,15 +19,15 @@ export default function RegisterPage() {
     e.preventDefault();
 
     if (!fullName || !email || !password) {
-      showToast("Semua kolom wajib diisi.", "warning");
+      showToast("All fields are required.", "warning");
       return;
     }
     if (password !== confirmPassword) {
-      showToast("Password dan konfirmasi password tidak cocok.", "error");
+      showToast("Passwords do not match.", "error");
       return;
     }
     if (password.length < 6) {
-      showToast("Password minimal 6 karakter.", "warning");
+      showToast("Password must be at least 6 characters.", "warning");
       return;
     }
 
@@ -45,12 +45,12 @@ export default function RegisterPage() {
     });
 
     if (error) {
-      showToast(error.message || "Registrasi gagal, silakan coba lagi.", "error");
+      showToast(error.message || "Registration failed. Please try again.", "error");
       setIsLoading(false);
       return;
     }
 
-    showToast("Akun berhasil dibuat! Silakan cek email untuk konfirmasi.", "success");
+    showToast("Account created. Check your email to confirm.", "success");
     router.push("/login");
   };
 
@@ -71,14 +71,14 @@ export default function RegisterPage() {
         </div>
 
         <div className="bg-surface border border-gray-100 rounded-xl2 shadow-card p-7">
-          <h2 className="text-xl font-semibold text-gray-900 mb-1">Create your account</h2>
-          <p className="text-sm text-gray-400 mb-6">Mulai kelola klien dan invoice-mu.</p>
+          <h1 className="text-xl font-semibold text-gray-900 mb-1">Create your account</h1>
+          <p className="text-sm text-gray-400 mb-6">Start managing your clients and invoices.</p>
 
           <form className="space-y-4" onSubmit={handleRegister}>
             <Input
               label="Full name"
               type="text"
-              placeholder="Ridho Hidayat"
+              placeholder="Your Name"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
             />
@@ -112,8 +112,8 @@ export default function RegisterPage() {
 
         <p className="text-center text-sm text-gray-400 mt-6">
           Already have an account?{" "}
-          <Link href="/login" className="text-brand-600 font-medium hover:text-brand-700">
-            Login
+          <Link href="/login" className="text-brand-600 font-medium hover:text-brand-400 hover:underline">
+            Sign in
           </Link>
         </p>
       </div>

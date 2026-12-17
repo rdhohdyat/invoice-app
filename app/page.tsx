@@ -167,7 +167,7 @@ export default function DashboardPage() {
       type: "bar",
       stacked: true,
       toolbar: { show: false },
-      fontFamily: "var(--font-fredoka), system-ui, sans-serif",
+      fontFamily: "var(--font-sans-jakarta), system-ui, sans-serif",
       background: "transparent",
     },
     theme: { mode: "dark" },

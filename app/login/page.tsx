@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Input, Button, useToast } from "@/app/components/ui";
+import { Input, Button, Modal, useToast } from "@/app/components/ui";
 import { createClient } from "@/utils/supabase/client";
 
 export default function LoginPage() {
@@ -13,10 +13,14 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
+  const [isResetOpen, setIsResetOpen] = useState(false);
+  const [resetEmail, setResetEmail] = useState("");
+  const [isResetting, setIsResetting] = useState(false);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!email || !password) {
-      showToast("Email dan password wajib diisi.", "warning");
+      showToast("Email and password are required.", "warning");
       return;
     }
 
@@ -26,14 +30,37 @@ export default function LoginPage() {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
 
     if (error) {
-      showToast(error.message || "Login gagal, periksa kembali email dan password.", "error");
+      showToast(error.message || "Sign in failed. Check your email and password.", "error");
       setIsLoading(false);
       return;
     }
 
-    showToast("Login berhasil! Mengalihkan ke dashboard...", "success");
+    showToast("Signed in. Redirecting to dashboard...", "success");
     router.push("/");
     router.refresh();
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetEmail.trim()) {
+      showToast("Enter your account email address.", "warning");
+      return;
+    }
+
+    setIsResetting(true);
+    const supabase = createClient();
+    const { error } = await supabase.auth.resetPasswordForEmail(resetEmail.trim(), {
+      redirectTo: `${window.location.origin}/auth/callback?next=/settings`,
+    });
+
+    if (error) {
+      showToast(error.message || "Could not send reset email.", "error");
+    } else {
+      showToast("Password reset link sent. Check your inbox.", "success");
+      setIsResetOpen(false);
+      setResetEmail("");
+    }
+    setIsResetting(false);
   };
 
   return (
@@ -53,8 +80,8 @@ export default function LoginPage() {
         </div>
 
         <div className="bg-surface border border-gray-100 rounded-xl2 shadow-card p-7">
-          <h2 className="text-xl font-semibold text-gray-900 mb-1">Welcome back</h2>
-          <p className="text-sm text-gray-400 mb-6">Masuk untuk mengelola invoice kamu.</p>
+          <h1 className="text-xl font-semibold text-gray-900 mb-1">Welcome back</h1>
+          <p className="text-sm text-gray-400 mb-6">Sign in to manage your invoices.</p>
 
           <form className="space-y-4" onSubmit={handleLogin}>
             <Input
@@ -74,29 +101,66 @@ export default function LoginPage() {
               onChange={(e) => setPassword(e.target.value)}
             />
 
-            <div className="flex items-center justify-between text-sm pt-1">
-              <label className="flex items-center gap-2 text-gray-500 text-xs">
-                <input type="checkbox" className="rounded border-gray-300 text-brand-600 focus:ring-brand-300" />
-                Remember me
-              </label>
-              <a href="#" className="text-xs font-medium text-brand-600 hover:text-brand-700">
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setResetEmail(email);
+                  setIsResetOpen(true);
+                }}
+                className="text-xs font-medium text-brand-600 hover:text-brand-400 hover:underline"
+              >
                 Forgot password?
-              </a>
+              </button>
             </div>
 
             <Button variant="primary" className="w-full mt-2" isLoading={isLoading} type="submit">
-              Login
+              Sign In
             </Button>
           </form>
         </div>
 
         <p className="text-center text-sm text-gray-400 mt-6">
           Don&apos;t have an account?{" "}
-          <Link href="/register" className="text-brand-600 font-medium hover:text-brand-700">
+          <Link href="/register" className="text-brand-600 font-medium hover:text-brand-400 hover:underline">
             Register
           </Link>
         </p>
       </div>
+
+      <Modal
+        isOpen={isResetOpen}
+        onClose={() => setIsResetOpen(false)}
+        title="Reset password"
+        maxWidth="sm"
+      >
+        <form onSubmit={handleResetPassword} className="space-y-4">
+          <p className="text-sm text-gray-400">
+            Enter your email and we will send a password reset link.
+          </p>
+          <Input
+            label="Email"
+            type="email"
+            placeholder="you@email.com"
+            icon="solar:letter-linear"
+            value={resetEmail}
+            onChange={(e) => setResetEmail(e.target.value)}
+          />
+          <div className="flex gap-2.5 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              className="flex-1"
+              onClick={() => setIsResetOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" className="flex-1" isLoading={isResetting}>
+              Send Link
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </section>
   );
 }
