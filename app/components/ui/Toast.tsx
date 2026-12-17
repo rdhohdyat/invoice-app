@@ -51,10 +51,10 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   // White text on saturated amber/emerald failed contrast. Toasts now sit on
   // the surface color and the icon carries the type.
   const toastIcons: Record<ToastType, { icon: string; iconClass: string }> = {
-    success: { icon: "solar:check-circle-bold", iconClass: "text-emerald-600 dark:text-emerald-400" },
-    error: { icon: "solar:danger-triangle-bold", iconClass: "text-red-600 dark:text-red-400" },
-    warning: { icon: "solar:bell-bold", iconClass: "text-amber-600 dark:text-amber-400" },
-    info: { icon: "solar:info-circle-bold", iconClass: "text-blue-600 dark:text-blue-400" },
+    success: { icon: "solar:check-circle-bold", iconClass: "text-brand-400" },
+    error: { icon: "solar:danger-triangle-bold", iconClass: "text-red-400" },
+    warning: { icon: "solar:bell-bold", iconClass: "text-amber-400" },
+    info: { icon: "solar:info-circle-bold", iconClass: "text-blue-400" },
   };
 
   return (

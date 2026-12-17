@@ -6,7 +6,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { Icon } from "@iconify/react";
 import { createClient } from "@/utils/supabase/client";
 import { StatusBadge } from "@/app/components/ui";
-import { useTheme } from "@/app/components/ThemeProvider";
 
 const pageTitles: Record<string, string> = {
   "/": "Dashboard",
@@ -47,7 +46,6 @@ const NAV_GROUPS = [
 export default function SidebarLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { isDark, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Global search states
@@ -211,14 +209,14 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
     <div className="flex flex-col md:flex-row min-h-screen bg-background text-gray-800 antialiased">
       {/* Sidebar Desktop */}
       <aside className="hidden md:flex md:flex-col w-60 shrink-0 bg-surface border-r border-gray-100 min-h-screen py-5 px-3 sticky top-0 h-screen overflow-y-auto">
-        <Link href="/" className="flex items-center gap-2.5 px-3 mb-8 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
-          <div className="w-9 h-9 rounded-xl bg-brand-600 flex items-center justify-center">
-            <Icon icon="solar:bill-list-bold" className="text-white text-lg" aria-hidden />
-          </div>
-          <div className="leading-tight">
-            <p className="font-semibold text-sm text-gray-900">Freelancer</p>
-            <p className="text-xs text-gray-500">Invoice Manager</p>
-          </div>
+        <Link href="/" className="flex items-center px-3 mb-8 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
+          <img
+            src="/fim-logo-dark.png"
+            alt="FIM - Freelancer Invoice Manager"
+            width={108}
+            height={36}
+            className="h-9 w-auto object-contain"
+          />
         </Link>
 
         <nav aria-label="Main" className="flex-1">
@@ -235,13 +233,13 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                         aria-current={active ? "page" : undefined}
                         className={`relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
                           active
-                            ? "bg-brand-50 text-brand-700 font-semibold dark:text-brand-300"
+                            ? "bg-brand-50 text-brand-300 font-semibold"
                             : "text-gray-600 font-medium hover:bg-gray-50 hover:text-gray-900"
                         }`}
                       >
                         {/* The bar marks the current page, not decoration. */}
                         {active && (
-                          <span aria-hidden className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-brand-600" />
+                          <span aria-hidden className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-brand-500" />
                         )}
                         <Icon icon={item.icon} className="text-lg shrink-0" aria-hidden />
                         {item.label}
@@ -455,23 +453,12 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
           </div>
 
           <div className="flex items-center gap-3">
-            <button
-              onClick={toggleTheme}
-              aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-              title={isDark ? "Switch to light mode" : "Switch to dark mode"}
-              className="w-10 h-10 rounded-xl bg-surface border border-gray-200 flex items-center justify-center hover:bg-gray-50 transition-colors"
-            >
-              <Icon
-                icon={isDark ? "solar:sun-bold-duotone" : "solar:moon-bold-duotone"}
-                className="text-lg text-gray-500"
-              />
-            </button>
             <Link
               href="/settings"
               aria-label={`Account settings for ${displayName || "your account"}`}
-              className="flex items-center gap-2 pl-3 border-l border-gray-200 rounded-r-xl"
+              className="flex items-center gap-2 rounded-xl px-2 py-1 hover:bg-gray-50 transition-colors"
             >
-              <div className="w-8 h-8 rounded-full bg-brand-100 flex items-center justify-center text-brand-700 dark:text-brand-300 text-xs font-semibold">
+              <div className="w-8 h-8 rounded-full bg-brand-100 flex items-center justify-center text-brand-300 text-xs font-semibold">
                 {(displayName || "?").charAt(0).toUpperCase()}
               </div>
               <div className="hidden md:block leading-tight">
@@ -499,7 +486,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                   onClick={() => setMobileMenuOpen(false)}
                   className={`flex items-center gap-3 px-3 py-3 rounded-xl text-sm ${
                     active
-                      ? "bg-brand-50 text-brand-700 font-semibold dark:text-brand-300"
+                      ? "bg-brand-50 text-brand-300 font-semibold"
                       : "text-gray-700 font-medium hover:bg-gray-50"
                   }`}
                 >

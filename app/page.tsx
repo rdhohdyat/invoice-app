@@ -8,7 +8,6 @@ import ApexChart from "@/app/components/ApexChart";
 import { ApexOptions } from "apexcharts";
 import { createClient } from "@/utils/supabase/client";
 import { InvoiceStatus } from "@/app/lib/types";
-import { useTheme } from "@/app/components/ThemeProvider";
 
 /*
  * Dashboard job: tell the freelancer who still owes them money and what is
@@ -51,7 +50,6 @@ function dueLabel(inv: OpenInvoice) {
 }
 
 export default function DashboardPage() {
-  const { isDark } = useTheme();
   const [userName, setUserName] = useState<string>("");
   const [totals, setTotals] = useState({ collected: 0, outstanding: 0, pastDue: 0, openCount: 0, invoiceCount: 0 });
   const [openInvoices, setOpenInvoices] = useState<OpenInvoice[]>([]);
@@ -161,8 +159,8 @@ export default function DashboardPage() {
     loadDashboardData();
   }, [loadDashboardData]);
 
-  const axisColor = isDark ? "#9aa8bc" : "#6b7280";
-  const gridColor = isDark ? "#233048" : "#eef0f3";
+  const axisColor = "#9e9e9e";
+  const gridColor = "#262626";
 
   const revenueChartOptions: ApexOptions = {
     chart: {
@@ -172,8 +170,8 @@ export default function DashboardPage() {
       fontFamily: "var(--font-fredoka), system-ui, sans-serif",
       background: "transparent",
     },
-    theme: { mode: isDark ? "dark" : "light" },
-    colors: ["#059669", isDark ? "#b45309" : "#f59e0b"],
+    theme: { mode: "dark" },
+    colors: ["#01cb78", "#d97706"],
     dataLabels: { enabled: false },
     grid: { borderColor: gridColor, strokeDashArray: 4 },
     legend: {
@@ -188,7 +186,7 @@ export default function DashboardPage() {
     },
     states: { hover: { filter: { type: "darken" } } },
     tooltip: {
-      theme: isDark ? "dark" : "light",
+      theme: "dark",
       y: { formatter: (val) => rupiah(val) },
     },
     xaxis: {
@@ -238,7 +236,7 @@ export default function DashboardPage() {
       </div>
 
       {loadError && (
-        <div role="alert" className="mb-6 flex items-center justify-between gap-3 rounded-xl2 border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:text-red-300">
+        <div role="alert" className="mb-6 flex items-center justify-between gap-3 rounded-xl2 border border-red-900 bg-red-50 px-4 py-3 text-sm text-red-300">
           <span>Could not load your invoices: {loadError}</span>
           <Button variant="secondary" size="sm" onClick={loadDashboardData}>
             Try again
@@ -264,7 +262,7 @@ export default function DashboardPage() {
           <p className="text-sm text-gray-500">Past due</p>
           <p
             className={`mt-1 text-xl font-semibold tabular-nums ${
-              totals.pastDue > 0 ? "text-red-600 dark:text-red-400" : "text-gray-900"
+              totals.pastDue > 0 ? "text-red-400" : "text-gray-900"
             }`}
           >
             {loading ? "–" : rupiah(totals.pastDue)}
@@ -292,7 +290,7 @@ export default function DashboardPage() {
             <p className="px-5 pb-5 text-sm text-gray-500">Loading unpaid invoices...</p>
           ) : openInvoices.length === 0 ? (
             <div className="px-5 pb-6 pt-2 flex-1 flex flex-col items-start justify-center">
-              <Icon icon="solar:check-circle-bold-duotone" className="text-2xl text-emerald-600 mb-2" aria-hidden />
+              <Icon icon="solar:check-circle-bold-duotone" className="text-2xl text-brand-500 mb-2" aria-hidden />
               <p className="text-sm font-medium text-gray-800">No one owes you money right now.</p>
               <p className="text-sm text-gray-500 mt-0.5">
                 New invoices you send will show up here until they are paid.
@@ -310,7 +308,7 @@ export default function DashboardPage() {
                       <p className="text-sm font-medium text-gray-900 truncate">{inv.clientName}</p>
                       <p
                         className={`text-xs ${
-                          inv.daysPastDue > 0 ? "text-red-600 dark:text-red-400 font-medium" : "text-gray-500"
+                          inv.daysPastDue > 0 ? "text-red-400 font-medium" : "text-gray-500"
                         }`}
                       >
                         {inv.number} · {dueLabel(inv)}
@@ -325,7 +323,7 @@ export default function DashboardPage() {
           {openInvoices.length > 6 && (
             <Link
               href="/invoices"
-              className="px-5 py-3 border-t border-gray-100 text-sm font-medium text-brand-700 dark:text-brand-300 hover:underline"
+              className="px-5 py-3 border-t border-gray-100 text-sm font-medium text-brand-300 hover:underline"
             >
               See all {openInvoices.length} unpaid invoices
             </Link>
@@ -340,7 +338,6 @@ export default function DashboardPage() {
             <div className="h-[240px] flex items-center justify-center text-sm text-gray-500">Loading chart...</div>
           ) : (
             <ApexChart
-              key={isDark ? "dark" : "light"}
               options={revenueChartOptions}
               series={revenueChartSeries}
               type="bar"
@@ -356,7 +353,7 @@ export default function DashboardPage() {
           <h2 className="font-semibold text-gray-900">Recent invoices</h2>
           <Link
             href="/invoices"
-            className="text-sm font-medium text-brand-700 dark:text-brand-300 hover:underline"
+            className="text-sm font-medium text-brand-300 hover:underline"
           >
             View all
           </Link>
@@ -367,7 +364,7 @@ export default function DashboardPage() {
         ) : recentInvoices.length === 0 ? (
           <div className="px-5 pb-6">
             <p className="text-sm text-gray-500">You have not created any invoices yet.</p>
-            <Link href="/invoices/create" className="inline-block mt-2 text-sm font-medium text-brand-700 dark:text-brand-300 hover:underline">
+            <Link href="/invoices/create" className="inline-block mt-2 text-sm font-medium text-brand-300 hover:underline">
               Create your first invoice
             </Link>
           </div>
@@ -390,7 +387,7 @@ export default function DashboardPage() {
                     <td className="px-5 py-3">
                       <Link
                         href={`/invoices/${inv.id}`}
-                        className="font-medium text-gray-900 hover:text-brand-700 dark:hover:text-brand-300 hover:underline"
+                        className="font-medium text-gray-900 hover:text-brand-300 hover:underline"
                       >
                         {inv.number}
                       </Link>

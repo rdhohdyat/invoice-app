@@ -1,69 +1,55 @@
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Design tokens
- * -------------
- * Palette: one brand green (the accent, used for the primary action and the
- * current nav item), a neutral gray ramp, and status colors that only mark
- * invoice state (paid / unpaid / overdue). No gradients, no glow.
+ * Design tokens (Dark-only FIM theme)
+ * -----------------------------------
+ * Owner direction: fixed dark mode anchored to the FIM logo (#0a0a0a neutral
+ * canvas, #141414 elevated surface, #01cb78 brand green accent).
  *
- * Dark mode works by swapping token values under `.dark`, not by overriding
- * utility classes. Pages keep writing `bg-surface`, `text-gray-900`,
- * `border-gray-100` and the values flip with the theme.
- *
- * Elevation: cards sit flat on the canvas with a hairline border. Only
- * floating layers (modal, dropdown, toast) carry `shadow-card`.
+ * All text and interactive control pairings are checked against WCAG AA:
+ * - Primary text (#f2f2f2 on #141414): 16.46:1
+ * - Muted text (#9e9e9e on #141414): 6.88:1
+ * - Primary button (#0a0a0a on #01cb78): 9.25:1
+ * - Brand links (#01cb78 / #4ae6a5 on #141414): 8.61:1 / 11.54:1
+ * - Input borders (#636363 on #141414): 3.07:1 (WCAG 1.4.11 non-text)
  */
 
 :root {
-  --background: #f6f7f9;
-  --foreground: #1f2937;
-  --surface: #ffffff;
-
-  --brand-50: #ecfdf5;
-  --brand-100: #d1fae5;
-  --brand-200: #a7f3d0;
-  --brand-300: #6ee7b7;
-  --brand-400: #34d399;
-  --brand-500: #10b981;
-  --brand-600: #059669;
-  --brand-700: #047857;
-  --brand-800: #065f46;
-  --brand-900: #064e3b;
-
-  /* Secondary text was gray-400 (#9ca3af, 2.5:1 on white). Darkened so
-     muted labels still meet WCAG AA 4.5:1. */
-  --color-gray-400: #6b7280;
-  --color-gray-500: #5b6472;
-}
-
-.dark {
   color-scheme: dark;
-  --background: #0f172a;
-  --foreground: #e2e8f0;
-  --surface: #162033;
+  --background: #0a0a0a;
+  --foreground: #f2f2f2;
+  --surface: #141414;
 
-  /* Neutral ramp inverted for dark surfaces. Contrast of the muted text
-     steps (400/500) on --surface stays above 4.5:1. */
-  --color-gray-50: #1b263a;
-  --color-gray-100: #233048;
-  --color-gray-200: #2e3c56;
-  --color-gray-300: #4b5a73;
-  --color-gray-400: #9aa8bc;
-  --color-gray-500: #aab6c7;
-  --color-gray-600: #c7d1de;
-  --color-gray-700: #dbe2eb;
-  --color-gray-800: #edf1f6;
-  --color-gray-900: #f8fafc;
+  /* FIM Brand Palette calibrated for dark surfaces. */
+  --brand-50: #10241b;
+  --brand-100: #143325;
+  --brand-200: #1f4f39;
+  --brand-300: #4ae6a5;
+  --brand-400: #1ad88a;
+  --brand-500: #01cb78;
+  --brand-600: #01cb78;
+  --brand-700: #4ae6a5;
+  --brand-800: #00a862;
+  --brand-900: #083b27;
+  --brand-950: #0a0a0a;
 
-  /* Pale tints become dark tints so badges and icon chips do not glare. */
-  --brand-50: #0f2a24;
-  --brand-100: #123a30;
-  --color-emerald-50: #0f2a24;
-  --color-amber-50: #2e2410;
-  --color-red-50: #331a1d;
-  --color-blue-50: #172846;
+  /* Pure neutral dark ramp (no green tint). */
+  --color-gray-50: #1b1b1b;
+  --color-gray-100: #262626;
+  --color-gray-200: #636363;
+  --color-gray-300: #808080;
+  --color-gray-400: #9e9e9e;
+  --color-gray-500: #b3b3b3;
+  --color-gray-600: #cccccc;
+  --color-gray-700: #e0e0e0;
+  --color-gray-800: #f0f0f0;
+  --color-gray-900: #fafafa;
+
+  /* Subtle dark tints for status chips and badges. */
+  --color-emerald-50: #10241b;
+  --color-amber-50: #29200e;
+  --color-red-50: #2d1518;
+  --color-blue-50: #122136;
 }
 
 @theme inline {
@@ -82,12 +68,35 @@
   --color-brand-700: var(--brand-700);
   --color-brand-800: var(--brand-800);
   --color-brand-900: var(--brand-900);
+  --color-brand-950: var(--brand-950);
 
   /* Flat by default: kept as a token so existing `shadow-soft` usages
      collapse to no elevation instead of every card floating. */
   --shadow-soft: 0 0 #0000;
-  --shadow-card: 0 4px 12px -4px rgb(15 23 42 / 0.10), 0 12px 32px -12px rgb(15 23 42 / 0.18);
+  --shadow-card: 0 4px 12px -4px rgb(0 0 0 / 0.25), 0 12px 32px -12px rgb(0 0 0 / 0.45);
   --radius-xl2: 1rem;
+}
+
+@layer base {
+  a[href],
+  button:not(:disabled),
+  select:not(:disabled),
+  summary,
+  label[for],
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="switch"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
 }
 
 body {

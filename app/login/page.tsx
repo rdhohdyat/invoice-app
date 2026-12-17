@@ -3,7 +3,6 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Icon } from "@iconify/react";
 import { Input, Button, useToast } from "@/app/components/ui";
 import { createClient } from "@/utils/supabase/client";
 
@@ -38,13 +37,19 @@ export default function LoginPage() {
   };
 
   return (
-    <section className="min-h-screen flex items-center justify-center px-4 py-10 bg-gray-50">
+    <section className="min-h-screen flex items-center justify-center px-4 py-10 bg-background">
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center mb-8">
-          <div className="w-12 h-12 rounded-2xl bg-brand-600 flex items-center justify-center shadow-soft mb-3">
-            <Icon icon="solar:bill-list-bold" className="text-white text-2xl" />
-          </div>
-          <h1 className="font-semibold text-lg text-gray-900">Freelancer Invoice</h1>
+          <img
+            src="/fim-logo-dark.png"
+            alt="FIM - Freelancer Invoice Manager"
+            width={144}
+            height={48}
+            className="h-12 w-auto object-contain mb-2"
+          />
+          <p className="text-xs font-medium text-gray-400 tracking-wide">
+            Freelancer Invoice Manager
+          </p>
         </div>
 
         <div className="bg-surface border border-gray-100 rounded-xl2 shadow-card p-7">

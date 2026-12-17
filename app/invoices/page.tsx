@@ -125,7 +125,7 @@ export default function InvoicesPage() {
                 key={status}
                 onClick={() => setFilterStatus(status)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition ${filterStatus === status
-                    ? "bg-brand-600 text-white"
+                    ? "bg-brand-500 text-neutral-950 font-semibold"
                     : "text-gray-500 hover:bg-gray-50"
                   }`}
               >
