@@ -71,6 +71,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       bankName: inv.bank_name || profileInfo.bankName,
       accountNumber: inv.account_number || profileInfo.accountNumber,
       accountHolder: inv.account_holder || profileInfo.accountHolder,
+      qrisImageUrl: inv.qris_image_url || null,
       clientName: inv.clients?.name || "Unspecified Client",
       clientEmail: inv.clients?.email || "-",
       clientAddress: inv.clients?.address || "-",
@@ -104,7 +105,28 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     showToast("Meng-generate dokumen PDF resmi...", "info");
 
     try {
-      const blob = await pdf(<InvoicePDFDocument data={invoiceData} />).toBlob();
+      let pdfData: InvoicePDFData = invoiceData;
+      if (invoiceData.qrisImageUrl && invoiceData.qrisImageUrl.startsWith("http")) {
+        try {
+          const res = await fetch(invoiceData.qrisImageUrl);
+          if (res.ok) {
+            const imgBlob = await res.blob();
+            const dataUrl = await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onloadend = () => resolve(String(reader.result || ""));
+              reader.onerror = () => reject(new Error("Failed to read QRIS image"));
+              reader.readAsDataURL(imgBlob);
+            });
+            pdfData = { ...invoiceData, qrisImageUrl: dataUrl || null };
+          } else {
+            pdfData = { ...invoiceData, qrisImageUrl: null };
+          }
+        } catch {
+          pdfData = { ...invoiceData, qrisImageUrl: null };
+        }
+      }
+
+      const blob = await pdf(<InvoicePDFDocument data={pdfData} />).toBlob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -174,12 +196,15 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     );
   }
 
-  const hasPaymentInfo = !!(invoiceData.bankName && invoiceData.accountNumber && invoiceData.accountHolder);
+  const hasPaymentInfo = !!(
+    (invoiceData.bankName && invoiceData.accountNumber && invoiceData.accountHolder) ||
+    invoiceData.qrisImageUrl
+  );
 
   return (
     <div>
       {/* Action Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 print:hidden">
+      <div className="max-w-2xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3 mb-3 print:hidden">
         <div>
           <Link
             href="/invoices"
@@ -219,7 +244,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       {!hasPaymentInfo && (
         <div
           role="alert"
-          className="max-w-3xl mx-auto mb-4 flex items-center justify-between gap-3 rounded-xl2 border border-amber-800/60 bg-amber-50 px-4 py-3 text-xs text-amber-300 print:hidden"
+          className="max-w-2xl mx-auto mb-4 flex items-center justify-between gap-3 rounded-xl2 border border-amber-800/60 bg-amber-50 px-4 py-3 text-xs text-amber-300 print:hidden"
         >
           <span>
             Rekening pembayaran belum diisi. Lengkapi di{" "}

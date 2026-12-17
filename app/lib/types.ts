@@ -8,6 +8,7 @@ export interface Profile {
   bank_name: string | null;
   account_number: string | null;
   account_holder: string | null;
+  qris_image_url?: string | null;
   created_at: string;
 }
 
@@ -51,6 +52,7 @@ export interface Invoice {
   bank_name?: string | null;
   account_number?: string | null;
   account_holder?: string | null;
+  qris_image_url?: string | null;
   notes: string | null;
   created_at: string;
   // Joined data

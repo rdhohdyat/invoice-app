@@ -4,6 +4,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@iconify/react";
 import { Button, Input, useToast } from "@/app/components/ui";
+import { QrisCropModal } from "@/app/components/QrisCropModal";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { queryKeys, useProfile } from "@/app/lib/queries";
 
@@ -14,6 +15,9 @@ const TABS: { id: SettingsTab; label: string; icon: string; desc: string }[] = [
   { id: "business", label: "Business", icon: "solar:buildings-2-bold-duotone", desc: "Studio or company name shown on invoices" },
   { id: "payment", label: "Payment", icon: "solar:card-bold-duotone", desc: "Default bank account for incoming payments" },
 ];
+
+const MAX_QRIS_BYTES = 2 * 1024 * 1024;
+const ALLOWED_QRIS_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
 
 export default function SettingsPage() {
   const queryClient = useQueryClient();
@@ -27,6 +31,10 @@ export default function SettingsPage() {
 
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("profile");
   const [saving, setSaving] = useState<boolean>(false);
+  const [qrisUploading, setQrisUploading] = useState<boolean>(false);
+  const [qrisImageUrl, setQrisImageUrl] = useState<string | null>(null);
+  const [pendingCropUrl, setPendingCropUrl] = useState<string | null>(null);
+  const qrisInputRef = useRef<HTMLInputElement>(null);
   const hydratedRef = useRef(false);
 
   const [form, setForm] = useState({
@@ -54,6 +62,7 @@ export default function SettingsPage() {
       accountNumber: profile?.account_number || "",
       accountHolder: profile?.account_holder || "",
     });
+    setQrisImageUrl(profile?.qris_image_url || null);
   }, [authLoading, user, profile]);
 
   const loading = authLoading || (profileLoading && profile === undefined);
@@ -80,6 +89,7 @@ export default function SettingsPage() {
       bank_name: form.bankName,
       account_number: form.accountNumber,
       account_holder: form.accountHolder,
+      qris_image_url: qrisImageUrl,
     };
 
     const { error } = await supabase.from("profiles").upsert(payload, { onConflict: "id" });
@@ -92,7 +102,93 @@ export default function SettingsPage() {
       queryClient.invalidateQueries({ queryKey: queryKeys.profile(user.id) });
     }
     setSaving(false);
-  }, [form, user, supabase, queryClient, showToast]);
+  }, [form, qrisImageUrl, user, supabase, queryClient, showToast]);
+
+  const closeCropModal = useCallback(() => {
+    setPendingCropUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return null;
+    });
+  }, []);
+
+  const handleSelectQrisFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    if (!ALLOWED_QRIS_TYPES.has(file.type)) {
+      showToast("Format QRIS harus PNG, JPG, atau WebP.", "warning");
+      return;
+    }
+    if (file.size > MAX_QRIS_BYTES) {
+      showToast("Ukuran gambar QRIS maksimal 2 MB.", "warning");
+      return;
+    }
+
+    const nextUrl = URL.createObjectURL(file);
+    setPendingCropUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return nextUrl;
+    });
+  };
+
+  const handleConfirmCroppedQris = async (pngBlob: Blob) => {
+    if (!user) {
+      showToast("Session expired. Please sign in again.", "error");
+      return;
+    }
+
+    setQrisUploading(true);
+    try {
+      const filePath = `${user.id}/qris.png`;
+      const { error: uploadErr } = await supabase.storage
+        .from("payment-assets")
+        .upload(filePath, pngBlob, { upsert: true, contentType: "image/png" });
+
+      if (uploadErr) throw uploadErr;
+
+      const { data: pubData } = supabase.storage.from("payment-assets").getPublicUrl(filePath);
+      const urlWithBust = `${pubData.publicUrl}?t=${Date.now()}`;
+
+      const { error: dbErr } = await supabase
+        .from("profiles")
+        .upsert({ id: user.id, qris_image_url: urlWithBust }, { onConflict: "id" });
+
+      if (dbErr) throw dbErr;
+
+      setQrisImageUrl(urlWithBust);
+      queryClient.invalidateQueries({ queryKey: queryKeys.profile(user.id) });
+      closeCropModal();
+      showToast("QRIS statis berhasil diunggah.", "success");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Gagal mengunggah gambar QRIS.";
+      showToast(msg, "error");
+    } finally {
+      setQrisUploading(false);
+    }
+  };
+
+  const handleRemoveQris = async () => {
+    if (!user) return;
+    setQrisUploading(true);
+    try {
+      await supabase.storage.from("payment-assets").remove([`${user.id}/qris.png`]);
+      const { error: dbErr } = await supabase
+        .from("profiles")
+        .upsert({ id: user.id, qris_image_url: null }, { onConflict: "id" });
+
+      if (dbErr) throw dbErr;
+
+      setQrisImageUrl(null);
+      queryClient.invalidateQueries({ queryKey: queryKeys.profile(user.id) });
+      showToast("QRIS statis dihapus.", "info");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Gagal menghapus QRIS.";
+      showToast(msg, "error");
+    } finally {
+      setQrisUploading(false);
+    }
+  };
 
   // Support Ctrl+S / Cmd+S to save settings quickly
   useEffect(() => {
@@ -240,29 +336,93 @@ export default function SettingsPage() {
               )}
 
               {settingsTab === "payment" && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <Input
-                    label="Bank Name"
-                    type="text"
-                    placeholder="e.g. Bank BCA"
-                    value={form.bankName}
-                    onChange={(e) => setForm({ ...form, bankName: e.target.value })}
-                  />
-                  <Input
-                    label="Account Number"
-                    type="text"
-                    placeholder="e.g. 1234567890"
-                    value={form.accountNumber}
-                    onChange={(e) => setForm({ ...form, accountNumber: e.target.value })}
-                  />
-                  <div className="sm:col-span-2">
+                <div className="space-y-6">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <Input
-                      label="Account Holder Name"
+                      label="Bank Name"
                       type="text"
-                      placeholder="Account holder name"
-                      value={form.accountHolder}
-                      onChange={(e) => setForm({ ...form, accountHolder: e.target.value })}
+                      placeholder="e.g. Bank BCA"
+                      value={form.bankName}
+                      onChange={(e) => setForm({ ...form, bankName: e.target.value })}
                     />
+                    <Input
+                      label="Account Number"
+                      type="text"
+                      placeholder="e.g. 1234567890"
+                      value={form.accountNumber}
+                      onChange={(e) => setForm({ ...form, accountNumber: e.target.value })}
+                    />
+                    <div className="sm:col-span-2">
+                      <Input
+                        label="Account Holder Name"
+                        type="text"
+                        placeholder="Account holder name"
+                        value={form.accountHolder}
+                        onChange={(e) => setForm({ ...form, accountHolder: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Static QRIS Upload */}
+                  <div className="pt-5 border-t border-gray-100">
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                      <div>
+                        <h3 className="text-sm font-semibold text-gray-900">Static QRIS</h3>
+                        <p className="text-xs text-gray-400 mt-0.5 max-w-md">
+                          Unggah gambar QRIS statis (PNG, JPG, atau WebP, maks. 2 MB) untuk ditampilkan pada invoice dan PDF.
+                        </p>
+                      </div>
+                      <input
+                        ref={qrisInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        onChange={handleSelectQrisFile}
+                        className="hidden"
+                      />
+                    </div>
+
+                    <div className="mt-4 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+                      {qrisImageUrl ? (
+                        <div className="bg-white p-1.5 rounded-lg border border-gray-200 shrink-0">
+                          <img
+                            src={qrisImageUrl}
+                            alt="Static QRIS"
+                            className="max-h-44 w-auto max-w-[160px] object-contain block"
+                          />
+                        </div>
+                      ) : (
+                        <div className="w-32 h-32 rounded-lg border border-dashed border-gray-200 bg-gray-50/40 flex flex-col items-center justify-center text-gray-400 text-xs shrink-0">
+                          <Icon icon="solar:qr-code-linear" className="text-2xl mb-1" aria-hidden="true" />
+                          <span>No QRIS</span>
+                        </div>
+                      )}
+
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          icon="solar:upload-linear"
+                          isLoading={qrisUploading}
+                          onClick={() => qrisInputRef.current?.click()}
+                        >
+                          {qrisImageUrl ? "Replace QRIS" : "Upload QRIS"}
+                        </Button>
+                        {qrisImageUrl && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            icon="solar:trash-bin-trash-linear"
+                            disabled={qrisUploading}
+                            onClick={handleRemoveQris}
+                            className="text-red-400 hover:bg-red-50 hover:text-red-300"
+                          >
+                            Remove QRIS
+                          </Button>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}
@@ -280,6 +440,13 @@ export default function SettingsPage() {
           </form>
         </div>
       )}
+
+      <QrisCropModal
+        imageUrl={pendingCropUrl}
+        isUploading={qrisUploading}
+        onClose={closeCropModal}
+        onConfirm={handleConfirmCroppedQris}
+      />
     </div>
   );
 }

@@ -82,6 +82,8 @@ function EditInvoiceContent() {
   const [bankName, setBankName] = useState<string>("");
   const [accountNumber, setAccountNumber] = useState<string>("");
   const [accountHolder, setAccountHolder] = useState<string>("");
+  const [invoiceQrisUrl, setInvoiceQrisUrl] = useState<string | null>(null);
+  const [includeQris, setIncludeQris] = useState<boolean>(false);
 
   const [items, setItems] = useState<InvoiceLineItem[]>([]);
   const [discount, setDiscount] = useState<number>(0);
@@ -124,6 +126,8 @@ function EditInvoiceContent() {
     setBankName(targetInv.bank_name || "");
     setAccountNumber(targetInv.account_number || "");
     setAccountHolder(targetInv.account_holder || "");
+    setInvoiceQrisUrl(targetInv.qris_image_url || null);
+    setIncludeQris(Boolean(targetInv.qris_image_url));
 
     const sub = Number(targetInv.subtotal) || 0;
     const disc = Number(targetInv.discount) || 0;
@@ -184,6 +188,8 @@ function EditInvoiceContent() {
   const total = Math.max(0, subtotal - discount + taxAmount);
 
   const selectedClient = clients.find((c) => c.id === selectedClientId);
+  const availableQrisUrl = invoiceQrisUrl || profile?.qris_image_url || null;
+  const activeQrisUrl = includeQris ? availableQrisUrl : null;
   const previewData: InvoicePDFData = {
     number: invoiceNumber,
     projectName: projectName.trim() || undefined,
@@ -204,6 +210,7 @@ function EditInvoiceContent() {
     bankName,
     accountNumber,
     accountHolder,
+    qrisImageUrl: activeQrisUrl,
     notes,
   };
 
@@ -246,6 +253,7 @@ function EditInvoiceContent() {
         bank_name: bankName,
         account_number: accountNumber,
         account_holder: accountHolder,
+        qris_image_url: activeQrisUrl,
         notes,
       },
       p_items: items.map(({ description, quantity, price }) => ({ description, quantity, price })),
@@ -496,6 +504,37 @@ function EditInvoiceContent() {
                   className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
                 />
               </div>
+            </div>
+
+            <div className="mt-4 pt-4 border-t border-gray-100">
+              {availableQrisUrl ? (
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={includeQris}
+                    onChange={(e) => setIncludeQris(e.target.checked)}
+                    className="w-4 h-4 rounded border-gray-300 accent-brand-500 cursor-pointer"
+                  />
+                  <div className="bg-white p-1 rounded-md border border-gray-200 shrink-0">
+                    <img
+                      src={availableQrisUrl}
+                      alt="QRIS preview"
+                      className="w-9 h-9 object-contain"
+                    />
+                  </div>
+                  <div className="text-xs">
+                    <p className="font-medium text-gray-800">Tampilkan QRIS di invoice ini</p>
+                    <p className="text-gray-400">QRIS akan muncul di preview, print, dan PDF.</p>
+                  </div>
+                </label>
+              ) : (
+                <p className="text-xs text-gray-400">
+                  QRIS statis belum diatur.{" "}
+                  <Link href="/settings" className="text-brand-400 hover:underline font-medium">
+                    Unggah di Settings
+                  </Link>
+                </p>
+              )}
             </div>
           </div>
 

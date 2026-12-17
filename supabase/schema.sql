@@ -134,6 +134,8 @@ CREATE POLICY "Users can delete invoice items" ON invoice_items FOR DELETE
 
 ALTER TABLE invoices ADD COLUMN IF NOT EXISTS tax_rate NUMERIC NOT NULL DEFAULT 0;
 ALTER TABLE invoices ADD COLUMN IF NOT EXISTS project_name TEXT;
+ALTER TABLE profiles ADD COLUMN IF NOT EXISTS qris_image_url TEXT;
+ALTER TABLE invoices ADD COLUMN IF NOT EXISTS qris_image_url TEXT;
 
 DO $$
 BEGIN
@@ -199,6 +201,7 @@ DECLARE
   v_discount NUMERIC := GREATEST(COALESCE((p_invoice->>'discount')::NUMERIC, 0), 0);
   v_tax_rate NUMERIC := GREATEST(COALESCE((p_invoice->>'tax_rate')::NUMERIC, 0), 0);
   v_project_name TEXT := NULLIF(TRIM(COALESCE(p_invoice->>'project_name', '')), '');
+  v_qris_url TEXT := NULLIF(TRIM(COALESCE(p_invoice->>'qris_image_url', '')), '');
   v_client_id_text TEXT := NULLIF(TRIM(COALESCE(p_invoice->>'client_id', '')), '');
   v_client_name TEXT := NULLIF(TRIM(COALESCE(p_invoice->>'client_name', '')), '');
   v_client_id UUID;
@@ -247,7 +250,7 @@ BEGIN
   INSERT INTO invoices (
     user_id, client_id, project_name, number, status, date, due_date,
     subtotal, discount, tax_rate, tax, total,
-    bank_name, account_number, account_holder, notes
+    bank_name, account_number, account_holder, qris_image_url, notes
   ) VALUES (
     v_user,
     v_client_id,
@@ -259,6 +262,7 @@ BEGIN
     v_subtotal, v_discount, v_tax_rate, v_tax,
     GREATEST(0, v_subtotal - v_discount + v_tax),
     p_invoice->>'bank_name', p_invoice->>'account_number', p_invoice->>'account_holder',
+    v_qris_url,
     p_invoice->>'notes'
   )
   RETURNING * INTO v_inv;
@@ -281,6 +285,7 @@ DECLARE
   v_discount NUMERIC := GREATEST(COALESCE((p_invoice->>'discount')::NUMERIC, 0), 0);
   v_tax_rate NUMERIC := GREATEST(COALESCE((p_invoice->>'tax_rate')::NUMERIC, 0), 0);
   v_project_name TEXT := NULLIF(TRIM(COALESCE(p_invoice->>'project_name', '')), '');
+  v_qris_url TEXT := NULLIF(TRIM(COALESCE(p_invoice->>'qris_image_url', '')), '');
   v_client_id_text TEXT := NULLIF(TRIM(COALESCE(p_invoice->>'client_id', '')), '');
   v_client_name TEXT := NULLIF(TRIM(COALESCE(p_invoice->>'client_name', '')), '');
   v_client_id UUID;
@@ -337,6 +342,7 @@ BEGIN
     bank_name = p_invoice->>'bank_name',
     account_number = p_invoice->>'account_number',
     account_holder = p_invoice->>'account_holder',
+    qris_image_url = v_qris_url,
     notes = p_invoice->>'notes'
   WHERE id = p_invoice_id
   RETURNING * INTO v_inv;
@@ -350,3 +356,40 @@ BEGIN
   RETURN v_inv;
 END;
 $$;
+
+-- Supabase Storage bucket for payment assets (QRIS)
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('payment-assets', 'payment-assets', true)
+ON CONFLICT (id) DO UPDATE SET public = true;
+
+DROP POLICY IF EXISTS "Public read payment assets" ON storage.objects;
+CREATE POLICY "Public read payment assets"
+  ON storage.objects FOR SELECT
+  USING (bucket_id = 'payment-assets');
+
+DROP POLICY IF EXISTS "Users can upload own payment assets" ON storage.objects;
+CREATE POLICY "Users can upload own payment assets"
+  ON storage.objects FOR INSERT
+  TO authenticated
+  WITH CHECK (
+    bucket_id = 'payment-assets'
+    AND (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+DROP POLICY IF EXISTS "Users can update own payment assets" ON storage.objects;
+CREATE POLICY "Users can update own payment assets"
+  ON storage.objects FOR UPDATE
+  TO authenticated
+  USING (
+    bucket_id = 'payment-assets'
+    AND (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+DROP POLICY IF EXISTS "Users can delete own payment assets" ON storage.objects;
+CREATE POLICY "Users can delete own payment assets"
+  ON storage.objects FOR DELETE
+  TO authenticated
+  USING (
+    bucket_id = 'payment-assets'
+    AND (storage.foldername(name))[1] = auth.uid()::text
+  );

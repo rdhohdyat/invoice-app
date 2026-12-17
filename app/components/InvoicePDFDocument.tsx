@@ -32,6 +32,7 @@ export interface InvoicePDFData {
   bankName: string;
   accountNumber: string;
   accountHolder: string;
+  qrisImageUrl?: string | null;
   notes: string;
 }
 
@@ -195,6 +196,14 @@ const styles = StyleSheet.create({
     borderTopColor: "#d4e0da",
     paddingTop: 16,
   },
+  qrisBox: {
+    marginTop: 10,
+  },
+  qrisImage: {
+    maxWidth: 115,
+    maxHeight: 140,
+    objectFit: "contain",
+  },
 });
 
 export const InvoicePDFDocument: React.FC<{ data: InvoicePDFData }> = ({ data }) => (
@@ -285,15 +294,32 @@ export const InvoicePDFDocument: React.FC<{ data: InvoicePDFData }> = ({ data })
 
       {/* Footer Info */}
       <View style={styles.footerGrid}>
-        {Boolean(data.bankName && data.accountNumber && data.accountHolder) && (
+        {Boolean((data.bankName && data.accountNumber && data.accountHolder) || data.qrisImageUrl) && (
           <View style={{ width: "48%" }}>
-            <Text style={styles.label}>Payment Information</Text>
-            <Text style={styles.valueText}>{data.bankName}</Text>
-            <Text style={styles.valueText}>{data.accountNumber}</Text>
-            <Text style={styles.valueText}>{data.accountHolder}</Text>
+            {Boolean(data.bankName && data.accountNumber && data.accountHolder) && (
+              <View>
+                <Text style={styles.label}>Payment Information</Text>
+                <Text style={styles.valueText}>{data.bankName}</Text>
+                <Text style={styles.valueText}>{data.accountNumber}</Text>
+                <Text style={styles.valueText}>{data.accountHolder}</Text>
+              </View>
+            )}
+            {data.qrisImageUrl ? (
+              <View style={data.bankName && data.accountNumber && data.accountHolder ? styles.qrisBox : undefined}>
+                <Text style={styles.label}>Scan QRIS</Text>
+                <Image src={data.qrisImageUrl} style={styles.qrisImage} />
+              </View>
+            ) : null}
           </View>
         )}
-        <View style={{ width: data.bankName && data.accountNumber && data.accountHolder ? "48%" : "100%" }}>
+        <View
+          style={{
+            width:
+              (data.bankName && data.accountNumber && data.accountHolder) || data.qrisImageUrl
+                ? "48%"
+                : "100%",
+          }}
+        >
           <Text style={styles.label}>Notes</Text>
           <Text style={styles.valueText}>{data.notes}</Text>
         </View>
