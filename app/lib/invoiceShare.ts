@@ -1,13 +1,21 @@
 "use client";
 
 import type { InvoicePDFData } from "@/app/components/InvoicePDFDocument";
+import { getInvoiceLabels, getLocalizedStatusLabel } from "@/app/lib/invoiceLabels";
 
 export type WhatsAppShareResult = "native-shared" | "wa-clipboard" | "wa-downloaded" | "cancelled";
 
 export function buildPaymentShareText(data: InvoicePDFData): string {
-  const lines: string[] = [
-    `Total Pembayaran: Rp ${data.total.toLocaleString("id-ID")}`,
-  ];
+  const paidAmount = Number(data.paidAmount) || 0;
+  const remaining = Math.max(0, data.total - paidAmount);
+
+  const lines: string[] =
+    paidAmount > 0 && remaining > 0
+      ? [
+          `Sisa Pembayaran: Rp ${remaining.toLocaleString("id-ID")}`,
+          `(Total Rp ${data.total.toLocaleString("id-ID")}, sudah dibayar Rp ${paidAmount.toLocaleString("id-ID")})`,
+        ]
+      : [`Total Pembayaran: Rp ${data.total.toLocaleString("id-ID")}`];
 
   const bank = data.bankName?.trim();
   const accNum = data.accountNumber?.trim();
@@ -79,6 +87,8 @@ function getStatusBadgeColors(status: string): { bg: string; text: string } {
       return { bg: "#e8fdf4", text: "#00824d" };
     case "unpaid":
       return { bg: "#fef3c7", text: "#b45309" };
+    case "partial":
+      return { bg: "#ede9fe", text: "#6d28d9" };
     case "sent":
       return { bg: "#e0f2fe", text: "#0369a1" };
     case "overdue":
@@ -184,6 +194,7 @@ export async function renderInvoiceToPngBlob(data: InvoicePDFData): Promise<Blob
 
   const sans = '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
   const mono = '"IBM Plex Mono", ui-monospace, monospace';
+  const labels = getInvoiceLabels(data.language);
 
   // Pre-wrap multiline sections to compute exact height
   mctx.font = `400 12px ${sans}`;
@@ -200,7 +211,7 @@ export async function renderInvoiceToPngBlob(data: InvoicePDFData): Promise<Blob
   const hasBank = Boolean(data.bankName && data.accountNumber && data.accountHolder);
   const hasPayment = hasBank || Boolean(qrisImg);
   const notesMaxWidth = hasPayment ? 290 : contentWidth;
-  const notesLines = wrapText(mctx, data.notes || "Thank you for your business.", notesMaxWidth);
+  const notesLines = wrapText(mctx, data.notes || labels.defaultNotes, notesMaxWidth);
 
   // Calculate layout Y positions
   let y = pad;
@@ -226,9 +237,14 @@ export async function renderInvoiceToPngBlob(data: InvoicePDFData): Promise<Blob
   }
 
   // Summary
+  const paidAmount = Number(data.paidAmount) || 0;
+  const balanceDue = Math.max(0, data.total - paidAmount);
   y += 22;
   y += 22 * 3; // Subtotal, Discount, Tax
   y += 34; // TOTAL row
+  if (paidAmount > 0) {
+    y += 22 + 24; // Paid + Balance Due rows
+  }
   y += 24;
 
   // Footer
@@ -289,7 +305,7 @@ export async function renderInvoiceToPngBlob(data: InvoicePDFData): Promise<Blob
   ctx.textAlign = "right";
   ctx.fillStyle = "#0a1d16";
   ctx.font = `700 22px ${sans}`;
-  ctx.fillText("INVOICE", width - pad, hyRight + 20);
+  ctx.fillText(labels.title, width - pad, hyRight + 20);
   hyRight += 26;
 
   ctx.fillStyle = "#4b6358";
@@ -300,11 +316,11 @@ export async function renderInvoiceToPngBlob(data: InvoicePDFData): Promise<Blob
   if (data.projectName) {
     ctx.fillStyle = "#132920";
     ctx.font = `500 12px ${sans}`;
-    ctx.fillText(`Project: ${data.projectName}`, width - pad, hyRight + 12);
+    ctx.fillText(`${labels.project}: ${data.projectName}`, width - pad, hyRight + 12);
     hyRight += 18;
   }
 
-  const badgeText = data.status.toUpperCase();
+  const badgeText = getLocalizedStatusLabel(data.status, data.language).toUpperCase();
   const badgeColors = getStatusBadgeColors(data.status);
   ctx.font = `700 10px ${sans}`;
   const badgeW = ctx.measureText(badgeText).width + 18;
@@ -325,14 +341,14 @@ export async function renderInvoiceToPngBlob(data: InvoicePDFData): Promise<Blob
 
   ctx.fillStyle = "#5c7369";
   ctx.font = `700 10px ${sans}`;
-  ctx.fillText("BILL TO", pad, curY);
-  ctx.fillText("INVOICE DATE", col2X, curY);
-  ctx.fillText("DUE DATE", col3X, curY);
+  ctx.fillText(labels.billTo.toUpperCase(), pad, curY);
+  ctx.fillText(labels.invoiceDate.toUpperCase(), col2X, curY);
+  ctx.fillText(labels.dueDate.toUpperCase(), col3X, curY);
 
   curY += 16;
   ctx.fillStyle = "#132920";
   ctx.font = `700 13px ${sans}`;
-  ctx.fillText(data.clientName || "Unspecified Client", pad, curY);
+  ctx.fillText(data.clientName || labels.unspecifiedClient, pad, curY);
 
   ctx.font = `600 13px ${sans}`;
   ctx.fillText(data.date || "-", col2X, curY);
@@ -368,12 +384,12 @@ export async function renderInvoiceToPngBlob(data: InvoicePDFData): Promise<Blob
 
   ctx.fillStyle = "#4b6358";
   ctx.font = `700 11px ${sans}`;
-  ctx.fillText("Description", pad, curY);
+  ctx.fillText(labels.description, pad, curY);
   ctx.textAlign = "center";
-  ctx.fillText("Qty", qtyCenterX, curY);
+  ctx.fillText(labels.qty, qtyCenterX, curY);
   ctx.textAlign = "right";
-  ctx.fillText("Price", priceRightX, curY);
-  ctx.fillText("Total", totalRightX, curY);
+  ctx.fillText(labels.price, priceRightX, curY);
+  ctx.fillText(labels.total, totalRightX, curY);
   ctx.textAlign = "left";
 
   curY += 8;
@@ -421,9 +437,9 @@ export async function renderInvoiceToPngBlob(data: InvoicePDFData): Promise<Blob
   curY += 22;
   const sumLabelX = width - pad - 220;
   const summaryItems = [
-    { label: "Subtotal", value: `Rp ${data.subtotal.toLocaleString("id-ID")}` },
-    { label: "Discount", value: `Rp ${data.discount.toLocaleString("id-ID")}` },
-    { label: "Tax", value: `Rp ${data.tax.toLocaleString("id-ID")}` },
+    { label: labels.subtotal, value: `Rp ${data.subtotal.toLocaleString("id-ID")}` },
+    { label: labels.discount, value: `Rp ${data.discount.toLocaleString("id-ID")}` },
+    { label: labels.tax, value: `Rp ${data.tax.toLocaleString("id-ID")}` },
   ];
 
   for (const row of summaryItems) {
@@ -446,11 +462,31 @@ export async function renderInvoiceToPngBlob(data: InvoicePDFData): Promise<Blob
   curY += 10;
   ctx.fillStyle = "#0a1d16";
   ctx.font = `700 14px ${sans}`;
-  ctx.fillText("TOTAL", sumLabelX, curY);
+  ctx.fillText(labels.grandTotal, sumLabelX, curY);
   ctx.fillStyle = "#00824d";
   ctx.textAlign = "right";
   ctx.fillText(`Rp ${data.total.toLocaleString("id-ID")}`, totalRightX, curY);
   ctx.textAlign = "left";
+
+  if (paidAmount > 0) {
+    curY += 22;
+    ctx.fillStyle = "#4b6358";
+    ctx.font = `400 12px ${sans}`;
+    ctx.fillText(labels.paid, sumLabelX, curY);
+    ctx.fillStyle = "#223930";
+    ctx.textAlign = "right";
+    ctx.fillText(`- Rp ${paidAmount.toLocaleString("id-ID")}`, totalRightX, curY);
+    ctx.textAlign = "left";
+
+    curY += 24;
+    ctx.fillStyle = "#0a1d16";
+    ctx.font = `700 13px ${sans}`;
+    ctx.fillText(labels.balanceDue, sumLabelX, curY);
+    ctx.fillStyle = balanceDue > 0 ? "#b45309" : "#00824d";
+    ctx.textAlign = "right";
+    ctx.fillText(`Rp ${balanceDue.toLocaleString("id-ID")}`, totalRightX, curY);
+    ctx.textAlign = "left";
+  }
 
   curY += 24;
 
@@ -472,7 +508,7 @@ export async function renderInvoiceToPngBlob(data: InvoicePDFData): Promise<Blob
     if (hasBank) {
       ctx.fillStyle = "#5c7369";
       ctx.font = `700 10px ${sans}`;
-      ctx.fillText("PAYMENT INFORMATION", pad, payY);
+      ctx.fillText(labels.paymentInfo.toUpperCase(), pad, payY);
       payY += 16;
 
       ctx.fillStyle = "#223930";
@@ -489,7 +525,7 @@ export async function renderInvoiceToPngBlob(data: InvoicePDFData): Promise<Blob
       if (hasBank) payY += 8;
       ctx.fillStyle = "#5c7369";
       ctx.font = `700 10px ${sans}`;
-      ctx.fillText("SCAN QRIS", pad, payY);
+      ctx.fillText(labels.scanQris.toUpperCase(), pad, payY);
       payY += 10;
 
       const qrisScale = Math.min(108 / qrisImg.width, 128 / qrisImg.height, 1);
@@ -507,7 +543,7 @@ export async function renderInvoiceToPngBlob(data: InvoicePDFData): Promise<Blob
   let noteY = curY;
   ctx.fillStyle = "#5c7369";
   ctx.font = `700 10px ${sans}`;
-  ctx.fillText("NOTES", notesX, noteY);
+  ctx.fillText(labels.notes.toUpperCase(), notesX, noteY);
   noteY += 16;
 
   ctx.fillStyle = "#4b6358";

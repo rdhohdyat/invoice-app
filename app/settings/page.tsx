@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@iconify/react";
-import { Button, Input, useToast } from "@/app/components/ui";
+import { Button, Input, Select, useToast } from "@/app/components/ui";
 import { QrisCropModal } from "@/app/components/QrisCropModal";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { queryKeys, useProfile } from "@/app/lib/queries";
@@ -42,6 +42,7 @@ export default function SettingsPage() {
     email: "",
     phone: "",
     companyName: "",
+    invoiceLanguage: "id" as "id" | "en",
     bankName: "",
     accountNumber: "",
     accountHolder: "",
@@ -58,6 +59,7 @@ export default function SettingsPage() {
       email: profile?.email || user.email || "",
       phone: profile?.phone || "",
       companyName: profile?.company_name || "",
+      invoiceLanguage: profile?.invoice_language === "en" ? "en" : "id",
       bankName: profile?.bank_name || "",
       accountNumber: profile?.account_number || "",
       accountHolder: profile?.account_holder || "",
@@ -86,6 +88,7 @@ export default function SettingsPage() {
       email: form.email,
       phone: form.phone,
       company_name: form.companyName,
+      invoice_language: form.invoiceLanguage,
       bank_name: form.bankName,
       account_number: form.accountNumber,
       account_holder: form.accountHolder,
@@ -331,6 +334,22 @@ export default function SettingsPage() {
                       value={form.companyName}
                       onChange={(e) => setForm({ ...form, companyName: e.target.value })}
                     />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <Select
+                      label="Bahasa Invoice"
+                      value={form.invoiceLanguage}
+                      onChange={(e) =>
+                        setForm({ ...form, invoiceLanguage: e.target.value === "en" ? "en" : "id" })
+                      }
+                      options={[
+                        { value: "id", label: "Bahasa Indonesia" },
+                        { value: "en", label: "English" },
+                      ]}
+                    />
+                    <p className="text-[11px] text-gray-400 mt-1.5">
+                      Digunakan pada tampilan preview, print, PDF, dan gambar PNG invoice.
+                    </p>
                   </div>
                 </div>
               )}

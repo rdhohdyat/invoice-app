@@ -7,10 +7,12 @@ import {
   StyleSheet,
   Image,
 } from "@react-pdf/renderer";
+import { getInvoiceLabels, getLocalizedStatusLabel, InvoiceLanguage } from "@/app/lib/invoiceLabels";
 
 export interface InvoicePDFData {
   number: string;
   projectName?: string;
+  language?: InvoiceLanguage;
   status: string;
   date: string;
   dueDate: string;
@@ -29,6 +31,13 @@ export interface InvoicePDFData {
   discount: number;
   tax: number;
   total: number;
+  paidAmount?: number;
+  payments?: {
+    amount: number;
+    paidAt: string;
+    method?: string | null;
+    note?: string | null;
+  }[];
   bankName: string;
   accountNumber: string;
   accountHolder: string;
@@ -202,6 +211,17 @@ const styles = StyleSheet.create({
     maxHeight: 140,
     objectFit: "contain",
   },
+  historySection: {
+    marginTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: "#e5ede9",
+    paddingTop: 10,
+  },
+  historyRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingVertical: 2.5,
+  },
 });
 
 function getStatusBadgeColors(status: string): { backgroundColor: string; color: string } {
@@ -210,6 +230,8 @@ function getStatusBadgeColors(status: string): { backgroundColor: string; color:
       return { backgroundColor: "#e8fdf4", color: "#00824d" };
     case "unpaid":
       return { backgroundColor: "#fef3c7", color: "#b45309" };
+    case "partial":
+      return { backgroundColor: "#ede9fe", color: "#6d28d9" };
     case "sent":
       return { backgroundColor: "#e0f2fe", color: "#0369a1" };
     case "overdue":
@@ -222,7 +244,11 @@ function getStatusBadgeColors(status: string): { backgroundColor: string; color:
 }
 
 export const InvoicePDFDocument: React.FC<{ data: InvoicePDFData }> = ({ data }) => {
+  const labels = getInvoiceLabels(data.language);
   const badgeColors = getStatusBadgeColors(data.status);
+  const badgeLabel = getLocalizedStatusLabel(data.status, data.language);
+  const paidAmount = Number(data.paidAmount) || 0;
+  const balanceDue = Math.max(0, data.total - paidAmount);
   return (
   <Document>
     <Page size="A4" style={styles.page}>
@@ -236,15 +262,15 @@ export const InvoicePDFDocument: React.FC<{ data: InvoicePDFData }> = ({ data })
           </View>
         </View>
         <View>
-          <Text style={styles.invoiceTitle}>INVOICE</Text>
+          <Text style={styles.invoiceTitle}>{labels.title}</Text>
           <Text style={styles.invoiceNumber}>{data.number}</Text>
           {data.projectName ? (
             <Text style={[styles.invoiceNumber, { marginTop: 3, color: "#132920" }]}>
-              Project: {data.projectName}
+              {labels.project}: {data.projectName}
             </Text>
           ) : null}
           <View style={[styles.statusBadge, { backgroundColor: badgeColors.backgroundColor, color: badgeColors.color }]}>
-            <Text>{data.status.toUpperCase()}</Text>
+            <Text>{badgeLabel.toUpperCase()}</Text>
           </View>
         </View>
       </View>
@@ -252,17 +278,17 @@ export const InvoicePDFDocument: React.FC<{ data: InvoicePDFData }> = ({ data })
       {/* Bill To & Dates */}
       <View style={styles.grid3}>
         <View style={styles.col}>
-          <Text style={styles.label}>Bill To</Text>
+          <Text style={styles.label}>{labels.billTo}</Text>
           <Text style={styles.valueBold}>{data.clientName}</Text>
           <Text style={styles.valueText}>{data.clientEmail}</Text>
           <Text style={styles.valueText}>{data.clientAddress}</Text>
         </View>
         <View style={styles.col}>
-          <Text style={styles.label}>Invoice Date</Text>
+          <Text style={styles.label}>{labels.invoiceDate}</Text>
           <Text style={styles.valueBold}>{data.date}</Text>
         </View>
         <View style={styles.col}>
-          <Text style={styles.label}>Due Date</Text>
+          <Text style={styles.label}>{labels.dueDate}</Text>
           <Text style={styles.valueBold}>{data.dueDate}</Text>
         </View>
       </View>
@@ -270,10 +296,10 @@ export const InvoicePDFDocument: React.FC<{ data: InvoicePDFData }> = ({ data })
       {/* Items Table */}
       <View style={styles.table}>
         <View style={styles.tableHeader}>
-          <Text style={styles.thDesc}>Description</Text>
-          <Text style={styles.thQty}>Qty</Text>
-          <Text style={styles.thPrice}>Price</Text>
-          <Text style={styles.thTotal}>Total</Text>
+          <Text style={styles.thDesc}>{labels.description}</Text>
+          <Text style={styles.thQty}>{labels.qty}</Text>
+          <Text style={styles.thPrice}>{labels.price}</Text>
+          <Text style={styles.thTotal}>{labels.total}</Text>
         </View>
         {data.items.map((item, idx) => (
           <View key={idx} style={styles.tableRow}>
@@ -291,21 +317,35 @@ export const InvoicePDFDocument: React.FC<{ data: InvoicePDFData }> = ({ data })
       <View style={styles.summarySection}>
         <View style={styles.summaryBox}>
           <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Subtotal</Text>
+            <Text style={styles.summaryLabel}>{labels.subtotal}</Text>
             <Text style={styles.summaryValue}>Rp {data.subtotal.toLocaleString("id-ID")}</Text>
           </View>
           <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Discount</Text>
+            <Text style={styles.summaryLabel}>{labels.discount}</Text>
             <Text style={styles.summaryValue}>Rp {data.discount.toLocaleString("id-ID")}</Text>
           </View>
           <View style={styles.summaryRow}>
-            <Text style={styles.summaryLabel}>Tax</Text>
+            <Text style={styles.summaryLabel}>{labels.tax}</Text>
             <Text style={styles.summaryValue}>Rp {data.tax.toLocaleString("id-ID")}</Text>
           </View>
           <View style={styles.totalRow}>
-            <Text style={styles.totalLabel}>TOTAL</Text>
+            <Text style={styles.totalLabel}>{labels.grandTotal}</Text>
             <Text style={styles.totalValue}>Rp {data.total.toLocaleString("id-ID")}</Text>
           </View>
+          {paidAmount > 0 && (
+            <>
+              <View style={[styles.summaryRow, { marginTop: 4 }]}>
+                <Text style={styles.summaryLabel}>{labels.paid}</Text>
+                <Text style={styles.summaryValue}>- Rp {paidAmount.toLocaleString("id-ID")}</Text>
+              </View>
+              <View style={styles.totalRow}>
+                <Text style={styles.totalLabel}>{labels.balanceDue}</Text>
+                <Text style={[styles.totalValue, { color: balanceDue > 0 ? "#b45309" : "#00824d" }]}>
+                  Rp {balanceDue.toLocaleString("id-ID")}
+                </Text>
+              </View>
+            </>
+          )}
         </View>
       </View>
 
@@ -315,7 +355,7 @@ export const InvoicePDFDocument: React.FC<{ data: InvoicePDFData }> = ({ data })
           <View style={{ width: "48%" }}>
             {Boolean(data.bankName && data.accountNumber && data.accountHolder) && (
               <View>
-                <Text style={styles.label}>Payment Information</Text>
+                <Text style={styles.label}>{labels.paymentInfo}</Text>
                 <Text style={styles.valueText}>{data.bankName}</Text>
                 <Text style={styles.valueText}>{data.accountNumber}</Text>
                 <Text style={styles.valueText}>{data.accountHolder}</Text>
@@ -323,7 +363,7 @@ export const InvoicePDFDocument: React.FC<{ data: InvoicePDFData }> = ({ data })
             )}
             {data.qrisImageUrl ? (
               <View style={data.bankName && data.accountNumber && data.accountHolder ? styles.qrisBox : undefined}>
-                <Text style={styles.label}>Scan QRIS</Text>
+                <Text style={styles.label}>{labels.scanQris}</Text>
                 <Image src={data.qrisImageUrl} style={styles.qrisImage} />
               </View>
             ) : null}
@@ -337,10 +377,28 @@ export const InvoicePDFDocument: React.FC<{ data: InvoicePDFData }> = ({ data })
                 : "100%",
           }}
         >
-          <Text style={styles.label}>Notes</Text>
-          <Text style={styles.valueText}>{data.notes}</Text>
+          <Text style={styles.label}>{labels.notes}</Text>
+          <Text style={styles.valueText}>{data.notes || labels.defaultNotes}</Text>
         </View>
       </View>
+
+      {data.payments && data.payments.length > 0 && (
+        <View style={styles.historySection}>
+          <Text style={styles.label}>{labels.paymentHistory}</Text>
+          {data.payments.map((p, idx) => (
+            <View key={idx} style={styles.historyRow}>
+              <Text style={styles.valueText}>
+                {p.paidAt}
+                {p.note ? ` · ${p.note}` : ""}
+                {p.method ? ` (${p.method})` : ""}
+              </Text>
+              <Text style={[styles.valueText, { color: "#132920", fontWeight: "bold" }]}>
+                Rp {p.amount.toLocaleString("id-ID")}
+              </Text>
+            </View>
+          ))}
+        </View>
+      )}
     </Page>
   </Document>
   );

@@ -68,6 +68,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     return {
       number: inv.number,
       projectName: inv.project_name || undefined,
+      language: profile?.invoice_language === "en" ? "en" : "id",
       status: inv.status,
       date: inv.date,
       dueDate: inv.due_date,
@@ -84,6 +85,15 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       discount: Number(inv.discount) || 0,
       tax: Number(inv.tax) || 0,
       total: Number(inv.total) || 0,
+      paidAmount: Number(inv.paid_amount) || 0,
+      payments: [...(inv.invoice_payments || [])]
+        .sort((a, b) => a.paid_at.localeCompare(b.paid_at))
+        .map((p) => ({
+          amount: Number(p.amount) || 0,
+          paidAt: p.paid_at,
+          method: p.method,
+          note: p.note,
+        })),
       notes: inv.notes || "Thank you for your business.",
     };
   }, [inv, profile, user]);

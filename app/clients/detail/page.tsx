@@ -99,10 +99,20 @@ function ClientDetailContent() {
 
     const mapped: ClientInvoice[] = invData.map((inv) => {
       const amt = Number(inv.total) || 0;
-      if (inv.status === "paid") {
-        paidSum += amt;
-      } else if (inv.status === "unpaid" || inv.status === "sent" || inv.status === "overdue") {
-        outSum += amt;
+      const rawPaid = Number(inv.paid_amount) || 0;
+      const paidAmt = inv.status === "paid" && rawPaid === 0 ? amt : Math.min(amt, rawPaid);
+      const remaining = Math.max(0, amt - paidAmt);
+
+      if (inv.status !== "draft" && inv.status !== "cancelled") {
+        paidSum += paidAmt;
+      }
+      if (
+        inv.status === "unpaid" ||
+        inv.status === "sent" ||
+        inv.status === "partial" ||
+        inv.status === "overdue"
+      ) {
+        outSum += remaining;
       }
       return {
         id: inv.id,

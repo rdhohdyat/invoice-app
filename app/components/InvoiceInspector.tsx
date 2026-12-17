@@ -89,6 +89,7 @@ export const InvoiceInspector: React.FC<InvoiceInspectorProps> = ({
     return {
       number: data.number,
       projectName: data.projectName || undefined,
+      language: profile?.invoice_language === "en" ? "en" : "id",
       status: data.status,
       date: data.date,
       dueDate: data.dueDate,
@@ -103,6 +104,15 @@ export const InvoiceInspector: React.FC<InvoiceInspectorProps> = ({
       discount: data.discount,
       tax: data.tax,
       total: data.total,
+      paidAmount: data.paidAmount,
+      payments: [...(inv.invoice_payments || [])]
+        .sort((a, b) => a.paid_at.localeCompare(b.paid_at))
+        .map((p) => ({
+          amount: Number(p.amount) || 0,
+          paidAt: p.paid_at,
+          method: p.method,
+          note: p.note,
+        })),
       bankName: inv.bank_name || profile?.bank_name || "",
       accountNumber: inv.account_number || profile?.account_number || "",
       accountHolder: inv.account_holder || profile?.account_holder || profile?.full_name || "",
