@@ -182,38 +182,38 @@ export default function InvoicesPage() {
         {/* State 4: Data Table */}
         {!loading && !error && filteredInvoices.length > 0 && (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
+            <table className="w-full text-sm md:text-[13px]">
+              <thead className="sticky top-0 z-10 bg-gray-50">
                 <tr className="text-left text-gray-400 text-xs border-b border-gray-100">
-                  <th className="font-medium px-5 py-3">Invoice</th>
-                  <th className="font-medium px-5 py-3">Client</th>
-                  <th className="font-medium px-5 py-3">Date</th>
-                  <th className="font-medium px-5 py-3">Due Date</th>
-                  <th className="font-medium px-5 py-3">Amount</th>
-                  <th className="font-medium px-5 py-3">Status</th>
-                  <th className="font-medium px-5 py-3 text-right">Action</th>
+                  <th className="font-medium px-4 py-2.5">Invoice</th>
+                  <th className="font-medium px-4 py-2.5">Client</th>
+                  <th className="font-medium px-4 py-2.5">Date</th>
+                  <th className="font-medium px-4 py-2.5">Due Date</th>
+                  <th className="font-medium px-4 py-2.5">Amount</th>
+                  <th className="font-medium px-4 py-2.5">Status</th>
+                  <th className="font-medium px-4 py-2.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
                 {filteredInvoices.map((inv) => (
                   <tr key={inv.id} className="hover:bg-gray-50/60 transition">
-                    <td className="px-5 py-3.5 font-medium text-gray-800">{inv.number}</td>
-                    <td className="px-5 py-3.5 text-gray-600">{inv.clientName}</td>
-                    <td className="px-5 py-3.5 text-gray-500">{inv.date}</td>
-                    <td className="px-5 py-3.5 text-gray-500">{inv.dueDate}</td>
-                    <td className="px-5 py-3.5 text-gray-800 font-medium">
+                    <td className="px-4 py-3 md:py-2 font-mono font-medium text-gray-800">{inv.number}</td>
+                    <td className="px-4 py-3 md:py-2 text-gray-600">{inv.clientName}</td>
+                    <td className="px-4 py-3 md:py-2 text-gray-500">{inv.date}</td>
+                    <td className="px-4 py-3 md:py-2 text-gray-500">{inv.dueDate}</td>
+                    <td className="px-4 py-3 md:py-2 text-gray-800 font-medium">
                       Rp {inv.amount.toLocaleString("id-ID")}
                     </td>
-                    <td className="px-5 py-3.5">
+                    <td className="px-4 py-3 md:py-2">
                       <StatusBadge status={inv.status} />
                     </td>
-                    <td className="px-5 py-3.5 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <td className="px-4 py-3 md:py-2 text-right">
+                      <div className="flex items-center justify-end gap-1">
                         <Link
                           href={`/invoices/${inv.id}`}
                           title="View Invoice"
                           aria-label={`View invoice ${inv.number}`}
-                          className="w-11 h-11 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-brand-600 cursor-pointer"
+                          className="w-11 h-11 md:w-8 md:h-8 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-brand-600 cursor-pointer"
                         >
                           <Icon icon="solar:eye-linear" aria-hidden="true" />
                         </Link>
@@ -224,7 +224,7 @@ export default function InvoicesPage() {
                           }}
                           title="Delete Invoice"
                           aria-label={`Delete invoice ${inv.number}`}
-                          className="w-11 h-11 rounded-lg hover:bg-red-50 flex items-center justify-center text-gray-400 hover:text-red-400 cursor-pointer"
+                          className="w-11 h-11 md:w-8 md:h-8 rounded-lg hover:bg-red-50 flex items-center justify-center text-gray-400 hover:text-red-400 cursor-pointer"
                         >
                           <Icon icon="solar:trash-bin-trash-linear" aria-hidden="true" />
                         </button>

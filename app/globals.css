@@ -75,7 +75,7 @@
      collapse to no elevation instead of every card floating. */
   --shadow-soft: 0 0 #0000;
   --shadow-card: 0 4px 12px -4px rgb(0 0 0 / 0.25), 0 12px 32px -12px rgb(0 0 0 / 0.45);
-  --radius-xl2: 1rem;
+  --radius-xl2: 0.625rem;
 }
 
 @layer base {
@@ -98,6 +98,10 @@
   [aria-disabled="true"] {
     cursor: not-allowed;
   }
+
+  table th {
+    user-select: none;
+  }
 }
 
 body {
@@ -113,8 +117,9 @@ table td {
   font-variant-numeric: tabular-nums;
 }
 
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-thumb { background: var(--color-gray-200); border-radius: 999px; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: var(--color-gray-100); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: var(--color-gray-200); }
 
 .status-badge {
   display: inline-flex;

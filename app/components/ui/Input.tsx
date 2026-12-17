@@ -35,7 +35,7 @@ export const Input: React.FC<InputProps> = ({
           id={inputId}
           className={`w-full ${
             icon ? "pl-10" : "px-3"
-          } pr-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200 focus:border-brand-400 placeholder:text-gray-300 disabled:bg-gray-50 disabled:text-gray-500 ${
+          } pr-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200 focus:border-brand-400 placeholder:text-gray-300 disabled:bg-gray-50 disabled:text-gray-500 ${
             error ? "border-red-400 focus:ring-red-100" : ""
           } ${className}`}
           {...props}

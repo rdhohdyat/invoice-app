@@ -301,22 +301,22 @@ export default function ClientsPage() {
         {/* Table Content */}
         {!loading && !loadError && filteredClients.length > 0 && (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
+            <table className="w-full text-sm md:text-[13px]">
+              <thead className="sticky top-0 z-10 bg-gray-50">
                 <tr className="text-left text-gray-400 text-xs border-b border-gray-100">
-                  <th className="font-medium px-5 py-3">Client</th>
-                  <th className="font-medium px-5 py-3">Email</th>
-                  <th className="font-medium px-5 py-3">Phone</th>
-                  <th className="font-medium px-5 py-3">Address</th>
-                  <th className="font-medium px-5 py-3 text-right">Action</th>
+                  <th className="font-medium px-4 py-2.5">Client</th>
+                  <th className="font-medium px-4 py-2.5">Email</th>
+                  <th className="font-medium px-4 py-2.5">Phone</th>
+                  <th className="font-medium px-4 py-2.5">Address</th>
+                  <th className="font-medium px-4 py-2.5 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
                 {filteredClients.map((client) => (
                   <tr key={client.id} className="hover:bg-gray-50/60 transition">
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-semibold text-xs shrink-0">
+                    <td className="px-4 py-3 md:py-2">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-semibold text-xs shrink-0">
                           {client.avatar}
                         </div>
                         <div>
@@ -325,16 +325,16 @@ export default function ClientsPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-5 py-3.5 text-gray-600">{client.email || "-"}</td>
-                    <td className="px-5 py-3.5 text-gray-600">{client.phone || "-"}</td>
-                    <td className="px-5 py-3.5 text-gray-600">{client.address || "-"}</td>
-                    <td className="px-5 py-3.5 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <td className="px-4 py-3 md:py-2 text-gray-600">{client.email || "-"}</td>
+                    <td className="px-4 py-3 md:py-2 text-gray-600">{client.phone || "-"}</td>
+                    <td className="px-4 py-3 md:py-2 text-gray-600">{client.address || "-"}</td>
+                    <td className="px-4 py-3 md:py-2 text-right">
+                      <div className="flex items-center justify-end gap-1">
                         <Link
                           href={`/clients/detail?id=${client.id}`}
                           title="View Detail"
                           aria-label={`View details for ${client.name}`}
-                          className="w-11 h-11 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-brand-600 cursor-pointer"
+                          className="w-11 h-11 md:w-8 md:h-8 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-brand-600 cursor-pointer"
                         >
                           <Icon icon="solar:eye-linear" aria-hidden="true" />
                         </Link>
@@ -342,7 +342,7 @@ export default function ClientsPage() {
                           onClick={() => openEditModal(client)}
                           title="Edit Client"
                           aria-label={`Edit ${client.name}`}
-                          className="w-11 h-11 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-brand-600 cursor-pointer"
+                          className="w-11 h-11 md:w-8 md:h-8 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-brand-600 cursor-pointer"
                         >
                           <Icon icon="solar:pen-2-linear" aria-hidden="true" />
                         </button>
@@ -353,7 +353,7 @@ export default function ClientsPage() {
                           }}
                           title="Delete Client"
                           aria-label={`Delete ${client.name}`}
-                          className="w-11 h-11 rounded-lg hover:bg-red-50 flex items-center justify-center text-gray-400 hover:text-red-400 cursor-pointer"
+                          className="w-11 h-11 md:w-8 md:h-8 rounded-lg hover:bg-red-50 flex items-center justify-center text-gray-400 hover:text-red-400 cursor-pointer"
                         >
                           <Icon icon="solar:trash-bin-trash-linear" aria-hidden="true" />
                         </button>
