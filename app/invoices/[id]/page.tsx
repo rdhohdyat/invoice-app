@@ -8,6 +8,7 @@ import { Button, useToast } from "@/app/components/ui";
 import { pdf } from "@react-pdf/renderer";
 import { InvoicePDFData, InvoicePDFDocument } from "@/app/components/InvoicePDFDocument";
 import { InvoicePreviewCard } from "@/app/components/InvoicePreviewCard";
+import { InvoiceShareMenu } from "@/app/components/InvoiceShareMenu";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { queryKeys, useInvoiceDetail, useProfile } from "@/app/lib/queries";
 import { InvoiceStatus } from "@/app/lib/types";
@@ -232,6 +233,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
           <Button variant="secondary" size="sm" icon="solar:printer-linear" onClick={handlePrint}>
             Print
           </Button>
+          <InvoiceShareMenu data={invoiceData} clientPhone={inv?.clients?.phone} />
           {currentStatus !== "paid" && (
             <Button variant="primary" size="sm" icon="solar:check-circle-bold" onClick={handleMarkAsPaid}>
               Mark as Paid

@@ -5,8 +5,10 @@ import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@iconify/react";
 import { Button, StatusBadge, useToast } from "@/app/components/ui";
+import type { InvoicePDFData } from "@/app/components/InvoicePDFDocument";
+import { InvoiceShareMenu } from "@/app/components/InvoiceShareMenu";
 import { useAuth } from "@/app/providers/AuthProvider";
-import { queryKeys, useInvoiceDetail } from "@/app/lib/queries";
+import { queryKeys, useInvoiceDetail, useProfile } from "@/app/lib/queries";
 import { InvoiceStatus } from "@/app/lib/types";
 
 export interface InvoiceInspectorProps {
@@ -42,6 +44,7 @@ export const InvoiceInspector: React.FC<InvoiceInspectorProps> = ({
   const { user, supabase } = useAuth();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
+  const { data: profile } = useProfile();
 
   const {
     data: inv,
@@ -76,6 +79,33 @@ export const InvoiceInspector: React.FC<InvoiceInspectorProps> = ({
       notes: inv.notes || "",
     };
   }, [inv]);
+
+  const shareData = useMemo<InvoicePDFData | null>(() => {
+    if (!inv || !data) return null;
+    return {
+      number: data.number,
+      projectName: data.projectName || undefined,
+      status: data.status,
+      date: data.date,
+      dueDate: data.dueDate,
+      companyName: profile?.company_name || profile?.full_name || "",
+      companyEmail: profile?.email || user?.email || "",
+      companyPhone: profile?.phone || "",
+      clientName: data.clientName,
+      clientEmail: data.clientEmail,
+      clientAddress: inv.clients?.address || "-",
+      items: data.items,
+      subtotal: data.subtotal,
+      discount: data.discount,
+      tax: data.tax,
+      total: data.total,
+      bankName: inv.bank_name || profile?.bank_name || "",
+      accountNumber: inv.account_number || profile?.account_number || "",
+      accountHolder: inv.account_holder || profile?.account_holder || profile?.full_name || "",
+      qrisImageUrl: inv.qris_image_url || null,
+      notes: data.notes || "Thank you for your business.",
+    };
+  }, [inv, data, profile, user]);
 
   const loadState: "loading" | "error" | "ready" =
     isLoading && !inv ? "loading" : queryError || !inv ? "error" : "ready";
@@ -179,6 +209,7 @@ export const InvoiceInspector: React.FC<InvoiceInspectorProps> = ({
                 Full View
               </Button>
             </Link>
+            {shareData && <InvoiceShareMenu data={shareData} clientPhone={inv?.clients?.phone} />}
             <Button
               variant="ghost"
               size="sm"
