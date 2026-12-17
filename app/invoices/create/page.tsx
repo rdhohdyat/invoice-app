@@ -77,6 +77,7 @@ export default function CreateInvoicePage() {
   const [bankName, setBankName] = useState<string>("");
   const [accountNumber, setAccountNumber] = useState<string>("");
   const [accountHolder, setAccountHolder] = useState<string>("");
+  const [includeQris, setIncludeQris] = useState<boolean>(true);
   const profileHydratedRef = useRef(false);
   const [mobileTab, setMobileTab] = useState<"form" | "preview">("form");
 
@@ -104,6 +105,7 @@ export default function CreateInvoicePage() {
   const total = Math.max(0, subtotal - discount + taxAmount);
 
   const selectedClient = clients.find((c) => c.id === selectedClientId);
+  const activeQrisUrl = includeQris ? profile?.qris_image_url || null : null;
   const previewData: InvoicePDFData = {
     number: "DRAFT (Auto)",
     projectName: projectName.trim() || undefined,
@@ -124,6 +126,7 @@ export default function CreateInvoicePage() {
     bankName,
     accountNumber,
     accountHolder,
+    qrisImageUrl: activeQrisUrl,
     notes,
   };
 
@@ -183,6 +186,7 @@ export default function CreateInvoicePage() {
         bank_name: bankName,
         account_number: accountNumber,
         account_holder: accountHolder,
+        qris_image_url: activeQrisUrl,
         notes,
       },
       p_items: items.map(({ description, quantity, price }) => ({ description, quantity, price })),
@@ -445,6 +449,37 @@ export default function CreateInvoicePage() {
                   className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
                 />
               </div>
+            </div>
+
+            <div className="mt-4 pt-4 border-t border-gray-100">
+              {profile?.qris_image_url ? (
+                <label className="flex items-center gap-3 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={includeQris}
+                    onChange={(e) => setIncludeQris(e.target.checked)}
+                    className="w-4 h-4 rounded border-gray-300 accent-brand-500 cursor-pointer"
+                  />
+                  <div className="bg-white p-1 rounded-md border border-gray-200 shrink-0">
+                    <img
+                      src={profile.qris_image_url}
+                      alt="QRIS preview"
+                      className="w-9 h-9 object-contain"
+                    />
+                  </div>
+                  <div className="text-xs">
+                    <p className="font-medium text-gray-800">Tampilkan QRIS di invoice ini</p>
+                    <p className="text-gray-400">QRIS statis dari Settings akan muncul di preview dan PDF.</p>
+                  </div>
+                </label>
+              ) : (
+                <p className="text-xs text-gray-400">
+                  QRIS statis belum diatur.{" "}
+                  <Link href="/settings" className="text-brand-400 hover:underline font-medium">
+                    Unggah di Settings
+                  </Link>
+                </p>
+              )}
             </div>
           </div>
 
