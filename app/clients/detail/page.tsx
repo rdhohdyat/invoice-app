@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@iconify/react";
+import { ProfileAvatar } from "@/app/components/ProfileAvatar";
 import { Button, StatusBadge, Input, Modal, useToast } from "@/app/components/ui";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { queryKeys, useClientDetail } from "@/app/lib/queries";
@@ -18,7 +19,6 @@ export interface ClientDetailData {
   phone: string;
   address: string;
   notes?: string;
-  avatar: string;
 }
 
 interface ClientInvoice {
@@ -75,7 +75,6 @@ function ClientDetailContent() {
       phone: clientData.phone || "-",
       address: clientData.address || "-",
       notes: clientData.notes || "",
-      avatar: (clientData.name || "C").charAt(0).toUpperCase(),
     };
   }, [detailResult]);
 
@@ -221,10 +220,8 @@ function ClientDetailContent() {
         {/* Left Column: Client Profile Info Card */}
         <div className="lg:col-span-1 bg-surface border border-gray-100 rounded-xl2 shadow-soft p-5 h-fit">
           <div className="flex items-center gap-3 mb-5">
-            <div className="w-12 h-12 rounded-full bg-brand-100 flex items-center justify-center text-brand-700 font-semibold text-lg">
-              {client.avatar}
-            </div>
-            <div>
+            <ProfileAvatar userId={client.id} size={48} />
+            <div className="min-w-0 [overflow-wrap:anywhere]">
               <h3 className="font-semibold text-gray-900">{client.name}</h3>
               <p className="text-xs text-gray-400">{client.company}</p>
             </div>

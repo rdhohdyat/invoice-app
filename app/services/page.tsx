@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@iconify/react";
+import { DirectoryActions, MobileDirectoryToolbar } from "@/app/components/MobileDirectory";
 import { Button, Input, Modal, ContextMenu, useToast } from "@/app/components/ui";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { queryKeys, useServices } from "@/app/lib/queries";
@@ -26,6 +27,7 @@ export default function ServicesPage() {
   const [sortBy, setSortBy] = useState<string>("newest");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<{
+    mobile?: boolean;
     x: number;
     y: number;
     service: ServiceItem;
@@ -200,8 +202,8 @@ export default function ServicesPage() {
   }, [loading, loadError, filteredServices, selectedId, activeModal, contextMenu]);
 
   return (
-    <div>
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
+    <div className="directory-page">
+      <div className="hidden md:flex md:items-center md:justify-between gap-4 mb-6">
         <div>
           <h1 className="text-xl font-semibold text-gray-900">Services</h1>
           <p className="text-sm text-gray-400 mt-0.5">Manage the services you offer to clients.</p>
@@ -211,9 +213,18 @@ export default function ServicesPage() {
         </Button>
       </div>
 
-      <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft overflow-hidden">
+      <MobileDirectoryToolbar
+        kind="service"
+        search={searchQuery}
+        onSearch={setSearchQuery}
+        onAdd={openAddModal}
+        sort={sortBy}
+        onSort={setSortBy}
+        count={filteredServices.length}
+      />
+      <div className="md:bg-surface md:border md:border-gray-100 md:rounded-xl2 md:shadow-soft md:overflow-hidden">
         {/* Search & Sort Bar */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 border-b border-gray-100">
+        <div className="hidden md:flex items-center justify-between gap-3 p-4 border-b border-gray-100">
           <div className="relative w-full sm:w-72">
             <Icon
               icon="solar:magnifer-linear"
@@ -289,16 +300,36 @@ export default function ServicesPage() {
                 : "Add your freelance services or packages to reuse them when creating invoices."}
             </p>
             {!searchQuery && (
-              <Button variant="primary" size="sm" className="mt-4" icon="solar:add-bold" onClick={openAddModal}>
+              <Button variant="primary" size="sm" className="mt-4 max-md:hidden" icon="solar:add-bold" onClick={openAddModal}>
                 Add Service
               </Button>
             )}
           </div>
         )}
 
-        {/* Table Content */}
         {!loading && !loadError && filteredServices.length > 0 && (
-          <div className="overflow-x-auto">
+          <ul aria-label="Services" className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:hidden">
+            {filteredServices.map((service) => (
+              <li key={service.id} className="relative min-w-0 rounded-xl2 border border-gray-100 bg-surface">
+                <button type="button" onClick={() => openEditModal(service)} aria-label={`Edit ${service.name}`}
+                  className="flex h-full w-full flex-col items-start rounded-xl2 p-4 text-left active:bg-gray-50 focus-visible:ring-2 focus-visible:ring-brand-500">
+                  <span className="w-full truncate pr-10 text-sm font-semibold text-gray-900">{service.name}</span>
+                  {service.description && (
+                    <span className="mt-2 line-clamp-2 text-[13px] leading-5 text-gray-400 [overflow-wrap:anywhere]">{service.description}</span>
+                  )}
+                  <span className="mt-auto pt-3 text-base font-semibold tabular-nums text-gray-900 [overflow-wrap:anywhere]">
+                    Rp {Number(service.price).toLocaleString("id-ID")}
+                  </span>
+                </button>
+                <DirectoryActions name={service.name} onClick={() => setContextMenu({ x: 0, y: 0, mobile: true, service })} />
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {/* Desktop table */}
+        {!loading && !loadError && filteredServices.length > 0 && (
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-sm md:text-[13px]">
               <thead className="sticky top-0 z-10 bg-gray-50">
                 <tr className="text-left text-gray-400 text-xs border-b border-gray-100">
@@ -432,6 +463,7 @@ export default function ServicesPage() {
       </Modal>
 
       <ContextMenu
+        mobileTitle={contextMenu?.mobile ? contextMenu.service.name : undefined}
         x={contextMenu?.x ?? 0}
         y={contextMenu?.y ?? 0}
         isOpen={!!contextMenu}

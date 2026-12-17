@@ -10,6 +10,7 @@ import { useAuth } from "@/app/providers/AuthProvider";
 import { useProfile } from "@/app/lib/queries";
 import { Button, Modal } from "@/app/components/ui";
 import { CommandPalette } from "@/app/components/CommandPalette";
+import { ProfileAvatar } from "@/app/components/ProfileAvatar";
 
 const pageTitles: Record<string, string> = {
   "/": "Dashboard",
@@ -351,9 +352,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
               aria-label={`Account settings for ${displayName || "your account"}`}
               className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-gray-50 transition-colors"
             >
-              <div className="w-7 h-7 rounded-full bg-brand-100 flex items-center justify-center text-brand-300 text-xs font-semibold">
-                {(displayName || "?").charAt(0).toUpperCase()}
-              </div>
+              <ProfileAvatar userId={user?.id} size={28} />
               <div className="hidden lg:block leading-tight">
                 <p className="text-xs font-medium text-gray-800">{displayName || "Account"}</p>
               </div>

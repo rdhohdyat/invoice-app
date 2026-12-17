@@ -112,9 +112,32 @@ body {
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-html:has(#mobile-nav[open], #invoice-actions[open]) {
+html:has(#mobile-nav[open], #invoice-actions[open], .directory-actions[open]) {
   overflow: hidden;
   overscroll-behavior: none;
+}
+
+@media (width < 48rem) {
+  html:has(.directory-page [role="dialog"]) {
+    overflow: hidden;
+  }
+
+  .directory-page [role="dialog"] {
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1rem;
+  }
+
+  .directory-page [role="dialog"] :is(input, textarea) {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  .directory-page [role="dialog"] button {
+    min-height: 44px;
+    min-width: 44px;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -34,6 +34,8 @@ interface OpenInvoice extends DashboardInvoice {
 }
 
 const rupiah = (n: number) => `Rp ${n.toLocaleString("id-ID")}`;
+const shortDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const compactAmount = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 
 const daysBetween = (fromISO: string, toISO: string) =>
   Math.round((Date.parse(toISO) - Date.parse(fromISO)) / 86_400_000);
@@ -111,7 +113,7 @@ export default function DashboardPage() {
       }
     });
 
-    open.sort((a, b) => b.daysPastDue - a.daysPastDue);
+    open.sort((a, b) => Number(!a.dueDate) - Number(!b.dueDate) || b.daysPastDue - a.daysPastDue);
 
     return {
       totals: { collected, outstanding, pastDue, openCount: open.length, invoiceCount: issued.length },
@@ -158,8 +160,7 @@ export default function DashboardPage() {
     },
     yaxis: {
       labels: {
-        formatter: (val) =>
-          val >= 1_000_000 ? `Rp ${(val / 1_000_000).toFixed(1)}M` : `Rp ${(val / 1000).toFixed(0)}k`,
+        formatter: (val) => `Rp ${compactAmount.format(val)}`,
         style: { colors: axisColor, fontSize: "11px" },
       },
     },
@@ -180,70 +181,73 @@ export default function DashboardPage() {
           }${totals.pastDue > 0 ? `, ${rupiah(totals.pastDue)} of it past due.` : "."}`;
 
   return (
-    <div className="max-w-6xl">
-      <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-semibold text-gray-900">
+    <div className="mx-auto max-w-6xl">
+      <div className="flex items-center justify-between gap-3 mb-4 md:mb-6">
+        <div className="min-w-0">
+          <h1 className="truncate text-lg md:text-2xl font-semibold text-gray-900">
             {userName ? `Good day, ${userName}` : "Good day"}
           </h1>
-          <p className="text-sm text-gray-500 mt-1">{summary}</p>
+          {!loadError && <p className="hidden md:block text-sm text-gray-500 mt-1">{summary}</p>}
         </div>
-        <Link href="/invoices/create" tabIndex={-1}>
-          <Button variant="primary" icon="solar:add-bold">
-            Create Invoice
-          </Button>
+        <Link href="/invoices/create" aria-label="Create Invoice"
+          className="inline-flex min-h-11 md:min-h-9 shrink-0 items-center gap-1.5 rounded-lg bg-brand-500 px-3 text-[13px] font-semibold text-neutral-950 hover:bg-brand-400 active:bg-brand-300">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M8 2v12M2 8h12" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+          </svg>
+          <span className="md:hidden">New invoice</span>
+          <span className="hidden md:inline">Create Invoice</span>
         </Link>
       </div>
 
       {loadError && (
         <div role="alert" className="mb-6 flex items-center justify-between gap-3 rounded-xl2 border border-red-900 bg-red-50 px-4 py-3 text-sm text-red-300">
-          <span>Could not load your invoices: {loadError}</span>
+          <span className="[overflow-wrap:anywhere]">Could not load your invoices: {loadError}</span>
           <Button variant="secondary" size="sm" onClick={() => refetchInvoices()}>
             Try again
           </Button>
         </div>
       )}
 
-      {/* Money summary: one strip, the open amount leads. */}
+      {!loadError && <>
       <section
         aria-label="Payment summary"
-        className="bg-surface border border-gray-100 rounded-xl2 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-gray-100 mb-6"
+        className="bg-surface border border-gray-100 rounded-xl2 flex flex-wrap mb-4 md:mb-6 [overflow-wrap:anywhere]"
       >
-        <div className="p-5">
-          <p className="text-sm text-gray-500">Still open</p>
-          <p className="mt-1 text-3xl font-semibold text-gray-900 tabular-nums">
+        <div className="basis-full p-4 border-b border-gray-100 lg:flex-1 lg:basis-auto lg:border-b-0 lg:border-r lg:p-5">
+          <p className="text-sm text-gray-500">Outstanding</p>
+          <p className="mt-1 text-2xl lg:text-3xl font-semibold text-gray-900 tabular-nums">
             {loading ? "–" : rupiah(totals.outstanding)}
           </p>
           <p className="mt-1 text-xs text-gray-500">
             {loading ? " " : `${totals.openCount} unpaid ${totals.openCount === 1 ? "invoice" : "invoices"}`}
           </p>
         </div>
-        <div className="p-5">
+        <div className="flex-auto p-4 lg:p-5">
           <p className="text-sm text-gray-500">Past due</p>
           <p
-            className={`mt-1 text-xl font-semibold tabular-nums ${
+            className={`mt-1 text-base lg:text-xl font-semibold tabular-nums ${
               totals.pastDue > 0 ? "text-red-400" : "text-gray-900"
             }`}
           >
             {loading ? "–" : rupiah(totals.pastDue)}
           </p>
-          <p className="mt-1 text-xs text-gray-500">Unpaid after the due date</p>
+          <p className="hidden lg:block mt-1 text-xs text-gray-500">Included in outstanding</p>
         </div>
-        <div className="p-5">
+        <div className="flex-auto p-4 lg:p-5 border-l border-gray-100">
           <p className="text-sm text-gray-500">Collected</p>
-          <p className="mt-1 text-xl font-semibold text-gray-900 tabular-nums">
+          <p className="mt-1 text-base lg:text-xl font-semibold text-brand-300 tabular-nums">
             {loading ? "–" : rupiah(totals.collected)}
           </p>
-          <p className="mt-1 text-xs text-gray-500">Includes partial payments</p>
+          <p className="hidden lg:block mt-1 text-xs text-gray-500">Includes partial payments</p>
         </div>
       </section>
 
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 mb-6">
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 mb-4 md:gap-6 md:mb-6">
         {/* Who to follow up with */}
-        <section className="lg:col-span-2 bg-surface border border-gray-100 rounded-xl2 flex flex-col">
-          <div className="px-5 pt-5 pb-3">
+        <section className="min-w-0 lg:col-span-2 bg-surface border border-gray-100 rounded-xl2 flex flex-col">
+          <div className="px-4 pt-4 pb-3 md:px-5 md:pt-5">
             <h2 className="font-semibold text-gray-900">Waiting for payment</h2>
-            <p className="text-sm text-gray-500">Most overdue first</p>
+            {openInvoices.length > 1 && <p className="mt-1 text-xs text-gray-500">Most overdue first</p>}
           </div>
 
           {loading ? (
@@ -262,22 +266,23 @@ export default function DashboardPage() {
                 <li key={inv.id}>
                   <Link
                     href={`/invoices/${inv.id}`}
-                    className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-gray-50 transition-colors"
+                    className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 md:px-5 py-3 hover:bg-gray-50 active:bg-gray-100 transition-colors"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1 basis-32">
                       <p className="text-sm font-medium text-gray-900 truncate">{inv.clientName}</p>
+                      <p className="mt-0.5 truncate font-mono text-xs text-gray-400">{inv.number}</p>
                       <p
-                        className={`text-xs ${
+                        className={`mt-1 text-xs [overflow-wrap:anywhere] ${
                           inv.daysPastDue > 0 ? "text-red-400 font-medium" : "text-gray-500"
                         }`}
                       >
-                        {inv.number} · {dueLabel(inv)}
+                        {dueLabel(inv)}
                       </p>
                     </div>
-                    <div className="text-right shrink-0">
+                    <div className="ml-auto text-right [overflow-wrap:anywhere]">
                       <p className="text-sm font-semibold text-gray-900 tabular-nums">{rupiah(inv.remaining)}</p>
                       {inv.paidAmount > 0 && inv.remaining < inv.amount && (
-                        <p className="text-[11px] text-gray-400 tabular-nums">dari {rupiah(inv.amount)}</p>
+                        <p className="mt-1 text-xs text-gray-400 tabular-nums">of {rupiah(inv.amount)}</p>
                       )}
                     </div>
                   </Link>
@@ -296,9 +301,9 @@ export default function DashboardPage() {
         </section>
 
         {/* Monthly chart */}
-        <section className="lg:col-span-3 bg-surface border border-gray-100 rounded-xl2 p-5">
+        <section className="min-w-0 lg:col-span-3 bg-surface border border-gray-100 rounded-xl2 p-4 md:p-5">
           <h2 className="font-semibold text-gray-900">Payments received</h2>
-          <p className="text-sm text-gray-500">Last 6 months, by payment date</p>
+          <p className="mt-1 text-xs text-gray-500">Last 6 months, by payment date</p>
           {invoices?.some(inv => Number(inv.paid_amount) > 0 && !inv.invoice_payments?.length) && (
             <p className="mt-1 text-xs text-gray-400">
               Payments without a date count toward Collected but are excluded from this chart.
@@ -307,7 +312,7 @@ export default function DashboardPage() {
           {loading ? (
             <div className="h-[240px] flex items-center justify-center text-sm text-gray-500">Loading chart...</div>
           ) : !received.some(amount => amount > 0) ? (
-            <p className="h-[240px] flex items-center justify-center text-sm text-gray-500">
+            <p className="min-h-24 md:min-h-48 flex items-center justify-center text-sm text-gray-500">
               No payments recorded in this period.
             </p>
           ) : (
@@ -323,11 +328,11 @@ export default function DashboardPage() {
 
       {/* Recent Invoices */}
       <section className="bg-surface border border-gray-100 rounded-xl2 overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-4">
+        <div className="flex items-center justify-between px-4 py-1.5 md:px-5 md:py-3">
           <h2 className="font-semibold text-gray-900">Recent invoices</h2>
           <Link
             href="/invoices"
-            className="text-sm font-medium text-brand-300 hover:underline"
+            className="inline-flex min-h-11 items-center text-sm font-medium text-brand-300 hover:underline"
           >
             View all
           </Link>
@@ -343,8 +348,26 @@ export default function DashboardPage() {
             </Link>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm md:text-[13px]">
+          <>
+          <ul className="divide-y divide-gray-100 border-t border-gray-100 xl:hidden">
+            {recentInvoices.map(inv => (
+              <li key={inv.id}>
+                <Link href={`/invoices/${inv.id}`} className="block px-4 py-3 active:bg-gray-100">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-sm font-semibold text-gray-900">{inv.clientName}</span>
+                    <StatusBadge status={inv.status} />
+                  </div>
+                  <p className="truncate font-mono text-xs text-gray-400">{inv.number}</p>
+                  <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-2">
+                    <span className="text-sm font-semibold tabular-nums [overflow-wrap:anywhere]">{rupiah(inv.amount)}</span>
+                    {inv.date && <span className="text-xs text-gray-400">Issued {shortDate.format(new Date(inv.date))}</span>}
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="hidden xl:block overflow-x-auto">
+            <table className="w-full text-sm md:text-[13px] [overflow-wrap:anywhere]">
               <thead className="sticky top-0 z-10 bg-gray-50">
                 <tr className="text-left text-gray-500 text-xs border-y border-gray-100">
                   <th scope="col" className="font-medium px-4 py-2.5">Invoice</th>
@@ -367,19 +390,21 @@ export default function DashboardPage() {
                       </Link>
                     </td>
                     <td className="px-4 py-3 md:py-2 text-gray-700">{inv.clientName}</td>
-                    <td className="px-4 py-3 md:py-2 text-gray-500">{inv.date}</td>
-                    <td className="px-4 py-3 md:py-2 text-gray-500">{inv.dueDate || "–"}</td>
+                    <td className="px-4 py-3 md:py-2 text-gray-500 whitespace-nowrap">{inv.date}</td>
+                    <td className="px-4 py-3 md:py-2 text-gray-500 whitespace-nowrap">{inv.dueDate || "–"}</td>
                     <td className="px-4 py-3 md:py-2">
                       <StatusBadge status={inv.status} />
                     </td>
-                    <td className="px-4 py-3 md:py-2 text-right font-medium text-gray-900">{rupiah(inv.amount)}</td>
+                    <td className="px-4 py-3 md:py-2 text-right font-medium text-gray-900 whitespace-nowrap">{rupiah(inv.amount)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          </>
         )}
       </section>
+      </>}
     </div>
   );
 }

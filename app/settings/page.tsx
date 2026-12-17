@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@iconify/react";
 import { Button, Input, Select, useToast } from "@/app/components/ui";
 import { QrisCropModal } from "@/app/components/QrisCropModal";
+import { ProfileAvatar } from "@/app/components/ProfileAvatar";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { queryKeys, useProfile } from "@/app/lib/queries";
 
@@ -289,9 +290,7 @@ export default function SettingsPage() {
               {settingsTab === "profile" && (
                 <div className="space-y-5">
                   <div className="flex flex-wrap items-center gap-3.5">
-                    <div className="w-12 h-12 rounded-full bg-brand-100 flex items-center justify-center text-brand-300 font-semibold text-base shrink-0">
-                      {(form.fullName || form.email || "?").charAt(0).toUpperCase()}
-                    </div>
+                    <ProfileAvatar userId={user?.id} size={48} />
                     <div className="min-w-0 flex-1 basis-36">
                       <p className="text-sm font-medium text-gray-900 truncate">
                         {form.fullName || "Your Name"}

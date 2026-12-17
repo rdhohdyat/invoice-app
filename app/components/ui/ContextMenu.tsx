@@ -11,6 +11,7 @@ export interface ContextMenuItem {
 }
 
 export interface ContextMenuProps {
+  mobileTitle?: string;
   x: number;
   y: number;
   isOpen: boolean;
@@ -19,6 +20,7 @@ export interface ContextMenuProps {
 }
 
 export const ContextMenu: React.FC<ContextMenuProps> = ({
+  mobileTitle,
   x,
   y,
   isOpen,
@@ -26,9 +28,14 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   items,
 }) => {
   const menuRef = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     if (!isOpen) return;
+    if (mobileTitle !== undefined) {
+      sheet.current?.showModal();
+      return;
+    }
 
     const handleMouseDown = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
@@ -56,9 +63,47 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
       window.removeEventListener("scroll", handleScrollOrResize, true);
       window.removeEventListener("resize", handleScrollOrResize);
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, mobileTitle]);
 
   if (!isOpen || items.length === 0) return null;
+
+  if (mobileTitle !== undefined) {
+    return (
+      <dialog
+        ref={sheet}
+        aria-label={`Actions for ${mobileTitle}`}
+        onClose={onClose}
+        onClick={e => {
+          if (e.currentTarget === e.target) e.currentTarget.close();
+        }}
+        className="directory-actions fixed inset-x-0 bottom-0 top-auto mx-auto mb-0 w-full max-w-lg max-h-[95dvh] overflow-y-auto overscroll-contain rounded-t-2xl bg-surface text-gray-800 backdrop:bg-black/60"
+      >
+        <div className="px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div className="mb-2 flex items-center justify-between gap-3 border-b border-gray-100 pb-2">
+            <h2 className="text-sm font-semibold [overflow-wrap:anywhere]">{mobileTitle}</h2>
+            <button type="button" aria-label="Close actions" onClick={() => sheet.current?.close()}
+              className="-mr-1.5 grid size-11 shrink-0 place-items-center rounded-lg active:bg-gray-100">
+              <Icon icon="solar:close-bold" className="text-lg" aria-hidden />
+            </button>
+          </div>
+          {items.map(item => (
+            <button key={item.label} type="button" onClick={() => {
+              sheet.current?.close();
+              item.onClick();
+            }}
+              className={`flex min-h-12 w-full items-center gap-3 rounded-lg px-2 text-sm font-medium active:bg-gray-100 ${item.danger ? "text-red-400" : "text-gray-800"}`}>
+              {item.icon && (
+                <span className="grid size-5 shrink-0 place-items-center" aria-hidden>
+                  <Icon icon={item.icon} className="text-lg" />
+                </span>
+              )}
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </dialog>
+    );
+  }
 
   const menuWidth = 196;
   const menuHeight = items.length * 36 + 10;

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@iconify/react";
+import { ProfileAvatar } from "@/app/components/ProfileAvatar";
+import { DirectoryActions, MobileDirectoryToolbar } from "@/app/components/MobileDirectory";
 import { Button, Input, Modal, ContextMenu, useToast } from "@/app/components/ui";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { queryKeys, useClients } from "@/app/lib/queries";
@@ -13,7 +15,6 @@ import { Client as SupabaseClient } from "@/app/lib/types";
 export interface ClientItem extends SupabaseClient {
   invoicesCount?: number;
   totalRevenue?: number;
-  avatar: string;
 }
 
 export default function ClientsPage() {
@@ -33,6 +34,7 @@ export default function ClientsPage() {
   const [sortBy, setSortBy] = useState<string>("newest");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [contextMenu, setContextMenu] = useState<{
+    mobile?: boolean;
     x: number;
     y: number;
     client: ClientItem;
@@ -61,7 +63,6 @@ export default function ClientsPage() {
       ...c,
       invoicesCount: 0,
       totalRevenue: 0,
-      avatar: (c.name || "C").charAt(0).toUpperCase(),
     }));
   }, [rawClients]);
 
@@ -234,8 +235,8 @@ export default function ClientsPage() {
   }, [loading, loadError, filteredClients, selectedId, activeModal, contextMenu, router]);
 
   return (
-    <div>
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
+    <div className="directory-page">
+      <div className="hidden md:flex md:items-center md:justify-between gap-4 mb-6">
         <div>
           <h1 className="text-xl font-semibold text-gray-900">Clients</h1>
           <p className="text-sm text-gray-400 mt-0.5">Manage your clients and their information.</p>
@@ -247,9 +248,20 @@ export default function ClientsPage() {
         </div>
       </div>
 
-      <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft overflow-hidden">
+      <MobileDirectoryToolbar
+        kind="client"
+        search={searchQuery}
+        onSearch={setSearchQuery}
+        onAdd={openAddModal}
+        sort={sortBy}
+        onSort={setSortBy}
+        filter={filterBy}
+        onFilter={setFilterBy}
+        count={filteredClients.length}
+      />
+      <div className="md:bg-surface md:border md:border-gray-100 md:rounded-xl2 md:shadow-soft md:overflow-hidden">
         {/* Search & Filter Bar */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 border-b border-gray-100">
+        <div className="hidden md:flex items-center justify-between gap-3 p-4 border-b border-gray-100">
           <div className="relative w-full sm:w-72">
             <Icon
               icon="solar:magnifer-linear"
@@ -331,16 +343,49 @@ export default function ClientsPage() {
               {isFiltering ? "No clients match your search or filter." : "No clients yet. Click Add Client to create your first one."}
             </p>
             {!isFiltering && (
-              <Button variant="primary" size="sm" className="mt-4" icon="solar:add-bold" onClick={openAddModal}>
+              <Button variant="primary" size="sm" className="mt-4 max-md:hidden" icon="solar:add-bold" onClick={openAddModal}>
                 Add Client
               </Button>
             )}
           </div>
         )}
 
-        {/* Table Content */}
         {!loading && !loadError && filteredClients.length > 0 && (
-          <div className="overflow-x-auto">
+          <ul aria-label="Clients" className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:hidden">
+            {filteredClients.map((client) => (
+              <li key={client.id} className="relative min-w-0 rounded-xl2 border border-gray-100 bg-surface">
+                <Link href={`/clients/detail?id=${client.id}`}
+                  className="block h-full rounded-xl2 p-4 active:bg-gray-50 focus-visible:ring-2 focus-visible:ring-brand-500">
+                  <div className="flex items-center gap-3 pr-10">
+                    <ProfileAvatar userId={client.id} size={36} />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-gray-900">{client.name}</p>
+                      {client.company && <p className="mt-0.5 truncate text-xs text-gray-400">{client.company}</p>}
+                    </div>
+                  </div>
+                  <div className="mt-3 space-y-1.5 text-[13px] text-gray-600">
+                    {([
+                      ["solar:letter-linear", client.email],
+                      ["solar:phone-linear", client.phone],
+                      ["solar:map-point-linear", client.address],
+                    ] as const).map(([icon, value]) => value && (
+                      <p key={icon} className="flex items-center gap-2">
+                        <span className="size-4 shrink-0 text-gray-400" aria-hidden><Icon icon={icon} className="text-base" /></span>
+                        <span className="truncate">{value}</span>
+                      </p>
+                    ))}
+                    {!client.email && !client.phone && !client.address && <p className="text-gray-400">No contact details</p>}
+                  </div>
+                </Link>
+                <DirectoryActions name={client.name} onClick={() => setContextMenu({ x: 0, y: 0, mobile: true, client })} />
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {/* Desktop table */}
+        {!loading && !loadError && filteredClients.length > 0 && (
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-sm md:text-[13px]">
               <thead className="sticky top-0 z-10 bg-gray-50">
                 <tr className="text-left text-gray-400 text-xs border-b border-gray-100">
@@ -370,9 +415,7 @@ export default function ClientsPage() {
                   >
                     <td className="px-4 py-3 md:py-2">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-semibold text-xs shrink-0">
-                          {client.avatar}
-                        </div>
+                        <ProfileAvatar userId={client.id} size={32} />
                         <div>
                           <p className="font-medium text-gray-800">{client.name}</p>
                           <p className="text-xs text-gray-400">{client.company || "-"}</p>
@@ -496,6 +539,7 @@ export default function ClientsPage() {
       </Modal>
 
       <ContextMenu
+        mobileTitle={contextMenu?.mobile ? contextMenu.client.name : undefined}
         x={contextMenu?.x ?? 0}
         y={contextMenu?.y ?? 0}
         isOpen={!!contextMenu}
