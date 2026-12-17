@@ -19,6 +19,7 @@ export interface InvoiceInspectorProps {
 interface InspectorData {
   id: string;
   number: string;
+  projectName: string | null;
   status: InvoiceStatus;
   date: string;
   dueDate: string;
@@ -55,6 +56,7 @@ export const InvoiceInspector: React.FC<InvoiceInspectorProps> = ({
     return {
       id: inv.id,
       number: inv.number,
+      projectName: inv.project_name || null,
       status: inv.status as InvoiceStatus,
       date: inv.date,
       dueDate: inv.due_date,
@@ -196,6 +198,13 @@ export const InvoiceInspector: React.FC<InvoiceInspectorProps> = ({
             </div>
             <StatusBadge status={data.status} />
           </div>
+
+          {data.projectName && (
+            <div className="rounded-lg border border-gray-100 bg-gray-50/50 px-3 py-2 text-xs">
+              <p className="text-gray-400">Project</p>
+              <p className="font-medium text-gray-800 mt-0.5">{data.projectName}</p>
+            </div>
+          )}
 
           {/* Dates */}
           <div className="grid grid-cols-2 gap-3 rounded-lg border border-gray-100 bg-gray-50/50 p-3 text-xs">

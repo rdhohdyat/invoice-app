@@ -47,6 +47,7 @@ function EditInvoiceContent() {
   const [invoiceId, setInvoiceId] = useState<string>("");
   const [invoiceNumber, setInvoiceNumber] = useState<string>("INV-2026-001");
   const [selectedClientId, setSelectedClientId] = useState<string>("");
+  const [projectName, setProjectName] = useState<string>("");
   const [invoiceDate, setInvoiceDate] = useState<string>("");
   const [dueDate, setDueDate] = useState<string>("");
   const [status, setStatus] = useState<InvoiceStatus>("draft");
@@ -86,6 +87,7 @@ function EditInvoiceContent() {
     setInvoiceId(targetInv.id);
     setInvoiceNumber(targetInv.number);
     setSelectedClientId(targetInv.client_id || "");
+    setProjectName(targetInv.project_name || "");
     setInvoiceDate(targetInv.date);
     setDueDate(targetInv.due_date);
     setStatus(targetInv.status as InvoiceStatus);
@@ -151,12 +153,13 @@ function EditInvoiceContent() {
 
   // Calculations
   const subtotal = items.reduce((acc, item) => acc + item.quantity * item.price, 0);
-  const taxAmount = Math.round(((subtotal - discount) * taxRate) / 100);
+  const taxAmount = Math.round((Math.max(0, subtotal - discount) * taxRate) / 100);
   const total = Math.max(0, subtotal - discount + taxAmount);
 
   const selectedClient = clients.find((c) => c.id === selectedClientId);
   const previewData: InvoicePDFData = {
     number: invoiceNumber,
+    projectName: projectName.trim() || undefined,
     status,
     date: invoiceDate,
     dueDate,
@@ -190,6 +193,7 @@ function EditInvoiceContent() {
       p_invoice_id: invoiceId,
       p_invoice: {
         client_id: selectedClientId,
+        project_name: projectName.trim() || null,
         status,
         date: invoiceDate,
         due_date: dueDate,
@@ -319,6 +323,13 @@ function EditInvoiceContent() {
                   { value: "overdue", label: "Overdue" },
                   { value: "cancelled", label: "Cancelled" },
                 ]}
+              />
+              <Input
+                label="Project Name (Optional)"
+                type="text"
+                value={projectName}
+                onChange={(e) => setProjectName(e.target.value)}
+                placeholder="e.g. Company Profile Website"
               />
             </div>
           </div>

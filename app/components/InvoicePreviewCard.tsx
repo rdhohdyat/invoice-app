@@ -45,6 +45,11 @@ export const InvoicePreviewCard: React.FC<InvoicePreviewCardProps> = ({ data, co
         <div className="sm:text-right">
           <h2 className="text-xl font-semibold text-gray-900 tracking-wide">INVOICE</h2>
           <p className="text-xs font-mono text-gray-400">{data.number}</p>
+          {data.projectName && (
+            <p className="text-xs text-gray-500 mt-1">
+              Project: <span className="font-medium text-gray-700">{data.projectName}</span>
+            </p>
+          )}
           <div className="mt-2 inline-flex">
             <StatusBadge status={data.status} />
           </div>

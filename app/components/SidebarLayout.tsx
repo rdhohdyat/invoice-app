@@ -214,14 +214,18 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                           sidebarCollapsed ? "justify-center px-0" : "gap-2.5 px-2.5"
                         } ${
                           active
-                            ? "bg-brand-50 text-brand-300 font-semibold"
+                            ? "bg-gray-100 text-gray-900 font-semibold"
                             : "text-gray-600 font-medium hover:bg-gray-50 hover:text-gray-900"
                         }`}
                       >
                         {active && (
                           <span aria-hidden className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-brand-500" />
                         )}
-                        <Icon icon={item.icon} className="text-lg shrink-0" aria-hidden="true" />
+                        <Icon
+                          icon={item.icon}
+                          className={`text-lg shrink-0 ${active ? "text-brand-500" : ""}`}
+                          aria-hidden="true"
+                        />
                         {!sidebarCollapsed && <span>{item.label}</span>}
                       </Link>
                     </li>
@@ -338,11 +342,15 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                   onClick={() => setMobileMenuOpen(false)}
                   className={`flex items-center gap-3 px-3 py-3 rounded-lg text-sm ${
                     active
-                      ? "bg-brand-50 text-brand-300 font-semibold"
+                      ? "bg-gray-100 text-gray-900 font-semibold"
                       : "text-gray-700 font-medium hover:bg-gray-50"
                   }`}
                 >
-                  <Icon icon={item.icon} className="text-lg" aria-hidden="true" />
+                  <Icon
+                    icon={item.icon}
+                    className={`text-lg ${active ? "text-brand-500" : ""}`}
+                    aria-hidden="true"
+                  />
                   {item.label}
                 </Link>
               );

@@ -151,7 +151,7 @@ export default function SettingsPage() {
                   onClick={() => setSettingsTab(tab.id)}
                   className={`relative flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] text-left shrink-0 transition-colors cursor-pointer ${
                     active
-                      ? "bg-brand-50 text-brand-300 font-semibold"
+                      ? "bg-gray-100 text-gray-900 font-semibold"
                       : "text-gray-600 font-medium hover:bg-gray-50 hover:text-gray-900"
                   }`}
                 >
@@ -161,7 +161,11 @@ export default function SettingsPage() {
                       className="hidden lg:block absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-brand-500"
                     />
                   )}
-                  <Icon icon={tab.icon} className="text-base shrink-0" aria-hidden="true" />
+                  <Icon
+                    icon={tab.icon}
+                    className={`text-base shrink-0 ${active ? "text-brand-500" : ""}`}
+                    aria-hidden="true"
+                  />
                   <span>{tab.label}</span>
                 </button>
               );
