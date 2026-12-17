@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@iconify/react";
-import { Button, useToast } from "@/app/components/ui";
+import { Button, ComboboxOption, CreatableCombobox, useToast } from "@/app/components/ui";
 import { InvoicePreviewCard } from "@/app/components/InvoicePreviewCard";
 import { InvoicePDFData } from "@/app/components/InvoicePDFDocument";
 import { useAuth } from "@/app/providers/AuthProvider";
@@ -24,7 +24,7 @@ export default function CreateInvoicePage() {
   const { showToast } = useToast();
   const { user, supabase } = useAuth();
 
-  const { data: rawClients, isLoading: clientsLoading } = useClients();
+  const { data: rawClients } = useClients();
   const { data: rawServices } = useServices();
   const { data: profile } = useProfile();
 
@@ -37,11 +37,31 @@ export default function CreateInvoicePage() {
     [rawServices]
   );
 
-  const loadingOptions = clientsLoading && !rawClients;
+  const clientOptions = useMemo<ComboboxOption[]>(
+    () =>
+      clients.map((c) => ({
+        id: c.id,
+        label: c.name,
+        sublabel: c.company || undefined,
+      })),
+    [clients]
+  );
+
+  const serviceOptions = useMemo<ComboboxOption[]>(
+    () =>
+      services.map((s) => ({
+        id: s.id,
+        label: s.name,
+        sublabel: `Rp ${(Number(s.price) || 0).toLocaleString("id-ID")}`,
+      })),
+    [services]
+  );
+
   const [saving, setSaving] = useState<boolean>(false);
 
   // Form states
   const [selectedClientId, setSelectedClientId] = useState<string>("");
+  const [clientInput, setClientInput] = useState<string>("");
   const [projectName, setProjectName] = useState<string>("");
   const [date, setDate] = useState<string>(new Date().toISOString().split("T")[0]);
   const [dueDate, setDueDate] = useState<string>(
@@ -93,7 +113,7 @@ export default function CreateInvoicePage() {
     companyName: businessProfile.companyName,
     companyEmail: businessProfile.companyEmail,
     companyPhone: businessProfile.companyPhone,
-    clientName: selectedClient?.name || "Unspecified Client",
+    clientName: selectedClient?.name || clientInput.trim() || "Unspecified Client",
     clientEmail: selectedClient?.email || "-",
     clientAddress: selectedClient?.address || "-",
     items: items.map(({ description, quantity, price }) => ({ description, quantity, price })),
@@ -122,19 +142,25 @@ export default function CreateInvoicePage() {
     setItems((prev) => prev.filter((item) => item.id !== id));
   };
 
-  const handleSelectService = (index: number, serviceId: string) => {
-    const srv = services.find((s) => s.id === serviceId);
-    if (!srv) return;
+  const handleItemDescriptionChange = (index: number, value: string, selectedOption?: ComboboxOption) => {
+    const srv = selectedOption ? services.find((s) => s.id === selectedOption.id) : undefined;
     setItems((prev) =>
       prev.map((item, i) =>
-        i === index ? { ...item, description: srv.name, price: Number(srv.price) || 0 } : item
+        i === index
+          ? {
+              ...item,
+              description: value,
+              price: srv ? Number(srv.price) || 0 : item.price,
+            }
+          : item
       )
     );
   };
 
   const handleSaveInvoice = async (status: "draft" | "sent" | "paid" = "sent") => {
-    if (!selectedClientId) {
-      showToast("Pilih Klien terlebih dahulu.", "warning");
+    const trimmedClient = clientInput.trim();
+    if (!selectedClientId && !trimmedClient) {
+      showToast("Pilih atau ketik nama client terlebih dahulu.", "warning");
       return;
     }
     if (items.some((i) => !i.description.trim())) {
@@ -146,7 +172,8 @@ export default function CreateInvoicePage() {
 
     const { data, error } = await supabase.rpc("create_invoice_with_items", {
       p_invoice: {
-        client_id: selectedClientId,
+        client_id: selectedClientId || null,
+        client_name: selectedClientId ? null : trimmedClient,
         project_name: projectName.trim() || null,
         status,
         date,
@@ -169,7 +196,12 @@ export default function CreateInvoicePage() {
 
     showToast(`Invoice ${data.number} berhasil dibuat!`, "success");
     queryClient.invalidateQueries({ queryKey: queryKeys.invoices(user?.id) });
-    queryClient.invalidateQueries({ queryKey: queryKeys.clientDetail(selectedClientId) });
+    if (!selectedClientId) {
+      queryClient.invalidateQueries({ queryKey: queryKeys.clients(user?.id) });
+    }
+    if (data.client_id) {
+      queryClient.invalidateQueries({ queryKey: queryKeys.clientDetail(data.client_id) });
+    }
     router.push(`/invoices/${data.id}`);
     setSaving(false);
   };
@@ -245,29 +277,18 @@ export default function CreateInvoicePage() {
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1.5">Client *</label>
-                <div className="relative">
-                  <select
-                    value={selectedClientId}
-                    onChange={(e) => setSelectedClientId(e.target.value)}
-                    className="w-full appearance-none px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
-                  >
-                    <option value="">-- Pilih Client --</option>
-                    {clients.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} {c.company ? `(${c.company})` : ""}
-                      </option>
-                    ))}
-                  </select>
-                  <Icon
-                    icon="solar:alt-arrow-down-linear"
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
-                  />
-                </div>
-                {!loadingOptions && clients.length === 0 && (
-                  <p className="text-[11px] text-amber-600 mt-1">
-                    Belum ada client. Tambahkan di menu Clients terlebih dahulu.
-                  </p>
-                )}
+                <CreatableCombobox
+                  aria-label="Client"
+                  value={clientInput}
+                  options={clientOptions}
+                  allowCreateHint={true}
+                  placeholder="Pilih atau ketik nama client..."
+                  emptyMessage="Ketik nama client baru"
+                  onChange={(val, opt) => {
+                    setClientInput(val);
+                    setSelectedClientId(opt?.id || "");
+                  }}
+                />
               </div>
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1.5">Invoice Date</label>
@@ -312,35 +333,16 @@ export default function CreateInvoicePage() {
             <div className="space-y-3">
               {items.map((item, index) => (
                 <div key={item.id} className="p-3 bg-gray-50/70 rounded-lg border border-gray-100 space-y-2">
-                  <div className="grid grid-cols-12 gap-2 items-center">
-                    <div className="col-span-12 sm:col-span-6">
-                      <input
-                        type="text"
-                        placeholder="Deskripsi item / pekerjaan"
-                        value={item.description}
-                        onChange={(e) =>
-                          setItems((prev) =>
-                            prev.map((it, i) => (i === index ? { ...it, description: e.target.value } : it))
-                          )
-                        }
-                        className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-brand-200"
-                      />
-                    </div>
-                    {services.length > 0 && (
-                      <div className="col-span-12 sm:col-span-6">
-                        <select
-                          onChange={(e) => handleSelectService(index, e.target.value)}
-                          className="w-full px-3 py-2 rounded-lg border border-gray-200 text-xs bg-surface text-gray-500"
-                        >
-                          <option value="">-- Impor dari Service --</option>
-                          {services.map((s) => (
-                            <option key={s.id} value={s.id}>
-                              {s.name} (Rp {s.price.toLocaleString("id-ID")})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    )}
+                  <div>
+                    <CreatableCombobox
+                      aria-label={`Item ${index + 1} description`}
+                      value={item.description}
+                      options={serviceOptions}
+                      allowCreateHint={false}
+                      placeholder="Pilih dari Service atau ketik item baru..."
+                      emptyMessage="Tekan simpan atau lanjut isi harga untuk item baru"
+                      onChange={(val, opt) => handleItemDescriptionChange(index, val, opt)}
+                    />
                   </div>
 
                   <div className="grid grid-cols-12 gap-2 items-center pt-1">
@@ -400,7 +402,7 @@ export default function CreateInvoicePage() {
               variant="secondary"
               size="sm"
               className="mt-4"
-              icon="solar:add-circle-bold"
+              icon="solar:add-bold"
               onClick={handleAddItem}
             >
               Add Item
@@ -493,15 +495,26 @@ export default function CreateInvoicePage() {
               </div>
             </div>
 
-            <Button
-              variant="primary"
-              size="sm"
-              className="w-full mt-5"
-              isLoading={saving}
-              onClick={() => handleSaveInvoice("sent")}
-            >
-              Save & Send Invoice
-            </Button>
+            <div className="flex flex-col sm:flex-row sm:justify-end gap-2.5 mt-5">
+              <Button
+                variant="secondary"
+                size="sm"
+                className="w-full sm:w-auto"
+                isLoading={saving}
+                onClick={() => handleSaveInvoice("draft")}
+              >
+                Save Draft
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                className="w-full sm:w-auto"
+                isLoading={saving}
+                onClick={() => handleSaveInvoice("sent")}
+              >
+                Save & Send Invoice
+              </Button>
+            </div>
           </div>
         </div>
 

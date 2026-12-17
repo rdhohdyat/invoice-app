@@ -206,7 +206,7 @@ export default function ServicesPage() {
           <h1 className="text-xl font-semibold text-gray-900">Services</h1>
           <p className="text-sm text-gray-400 mt-0.5">Manage the services you offer to clients.</p>
         </div>
-        <Button variant="primary" icon="solar:add-circle-bold" onClick={openAddModal}>
+        <Button variant="primary" icon="solar:add-bold" onClick={openAddModal}>
           Add Service
         </Button>
       </div>
@@ -289,7 +289,7 @@ export default function ServicesPage() {
                 : "Add your freelance services or packages to reuse them when creating invoices."}
             </p>
             {!searchQuery && (
-              <Button variant="primary" size="sm" className="mt-4" icon="solar:add-circle-bold" onClick={openAddModal}>
+              <Button variant="primary" size="sm" className="mt-4" icon="solar:add-bold" onClick={openAddModal}>
                 Add Service
               </Button>
             )}

@@ -26,7 +26,7 @@ export default function UIStatesPage() {
             Create your first invoice to start managing your freelance payments.
           </p>
           <Link href="/invoices/create">
-            <Button variant="primary" icon="solar:add-circle-bold">
+            <Button variant="primary" icon="solar:add-bold">
               Create Invoice
             </Button>
           </Link>

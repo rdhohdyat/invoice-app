@@ -134,7 +134,7 @@ export const InvoiceInspector: React.FC<InvoiceInspectorProps> = ({
           title="Close inspector (Esc)"
           className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-50 hover:text-gray-700 cursor-pointer"
         >
-          <Icon icon="solar:close-circle-linear" className="text-lg" aria-hidden="true" />
+          <Icon icon="solar:close-bold" className="text-lg" aria-hidden="true" />
         </button>
       </div>
 

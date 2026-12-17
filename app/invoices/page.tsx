@@ -189,7 +189,7 @@ export default function InvoicesPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link href="/invoices/create">
-            <Button variant="primary" icon="solar:add-circle-bold">
+            <Button variant="primary" icon="solar:add-bold">
               Create Invoice
             </Button>
           </Link>
@@ -260,7 +260,7 @@ export default function InvoicesPage() {
                 : "Belum ada invoice yang dibuat. Klik 'Create Invoice' untuk membuat invoice pertama."}
             </p>
             <Link href="/invoices/create" className="inline-block mt-4">
-              <Button variant="primary" size="sm" icon="solar:add-circle-bold">
+              <Button variant="primary" size="sm" icon="solar:add-bold">
                 Create Invoice
               </Button>
             </Link>

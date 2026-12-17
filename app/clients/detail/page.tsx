@@ -279,7 +279,7 @@ function ClientDetailContent() {
             <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
               <h3 className="font-semibold text-gray-900 text-sm">Invoice History</h3>
               <Link href="/invoices/create">
-                <Button variant="primary" size="sm" icon="solar:add-circle-bold">
+                <Button variant="primary" size="sm" icon="solar:add-bold">
                   Create Invoice
                 </Button>
               </Link>

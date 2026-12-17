@@ -74,7 +74,7 @@ export const Modal: React.FC<ModalProps> = ({
             aria-label="Close"
             className="w-8 h-8 -mr-1 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-100 hover:text-gray-700 cursor-pointer"
           >
-            <Icon icon="solar:close-circle-linear" className="text-xl" />
+            <Icon icon="solar:close-bold" className="text-xl" />
           </button>
         </div>
         {children}
