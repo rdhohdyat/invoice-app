@@ -9,6 +9,7 @@ export interface Profile {
   account_number: string | null;
   account_holder: string | null;
   qris_image_url?: string | null;
+  invoice_language?: "id" | "en";
   created_at: string;
 }
 

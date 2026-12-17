@@ -109,6 +109,7 @@ export default function CreateInvoicePage() {
   const previewData: InvoicePDFData = {
     number: "DRAFT (Auto)",
     projectName: projectName.trim() || undefined,
+    language: profile?.invoice_language === "en" ? "en" : "id",
     status: "draft",
     date,
     dueDate,

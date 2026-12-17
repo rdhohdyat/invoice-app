@@ -19,6 +19,8 @@ import { InvoiceStatus } from "@/app/lib/types";
 interface DashboardInvoice {
   id: string;
   amount: number;
+  paidAmount: number;
+  remaining: number;
   clientName: string;
   date: string;
   dueDate: string;
@@ -30,7 +32,7 @@ interface OpenInvoice extends DashboardInvoice {
   daysPastDue: number;
 }
 
-const OPEN_STATUSES: InvoiceStatus[] = ["unpaid", "sent", "overdue"];
+const OPEN_STATUSES: InvoiceStatus[] = ["unpaid", "sent", "partial", "overdue"];
 
 const rupiah = (n: number) => `Rp ${n.toLocaleString("id-ID")}`;
 
@@ -81,15 +83,23 @@ export default function DashboardPage() {
     }
 
     const today = todayISO();
-    const mapped: DashboardInvoice[] = invoices.map((inv) => ({
-      id: inv.id,
-      amount: Number(inv.total) || 0,
-      clientName: inv.clients?.name || inv.clients?.company || "No client",
-      date: inv.date,
-      dueDate: inv.due_date,
-      number: inv.number,
-      status: inv.status as InvoiceStatus,
-    }));
+    const mapped: DashboardInvoice[] = invoices.map((inv) => {
+      const amount = Number(inv.total) || 0;
+      const rawPaid = Number(inv.paid_amount) || 0;
+      const paidAmount = inv.status === "paid" && rawPaid === 0 ? amount : Math.min(amount, rawPaid);
+      const remaining = Math.max(0, amount - paidAmount);
+      return {
+        id: inv.id,
+        amount,
+        paidAmount,
+        remaining,
+        clientName: inv.clients?.name || inv.clients?.company || "No client",
+        date: inv.date,
+        dueDate: inv.due_date,
+        number: inv.number,
+        status: inv.status as InvoiceStatus,
+      };
+    });
 
     // Drafts and cancelled invoices are not money anyone owes.
     const issued = mapped.filter((inv) => inv.status !== "draft" && inv.status !== "cancelled");
@@ -100,13 +110,12 @@ export default function DashboardPage() {
     const open: OpenInvoice[] = [];
 
     issued.forEach((inv) => {
-      if (inv.status === "paid") {
-        collected += inv.amount;
-      } else if (OPEN_STATUSES.includes(inv.status)) {
+      collected += inv.paidAmount;
+      if (OPEN_STATUSES.includes(inv.status) && inv.remaining > 0) {
         const daysPastDue = inv.dueDate ? daysBetween(inv.dueDate, today) : 0;
-        outstanding += inv.amount;
+        outstanding += inv.remaining;
         // Past due when marked overdue, or still unpaid after its due date.
-        if (inv.status === "overdue" || daysPastDue > 0) pastDue += inv.amount;
+        if (inv.status === "overdue" || daysPastDue > 0) pastDue += inv.remaining;
         open.push({ ...inv, daysPastDue: inv.status === "overdue" ? Math.max(daysPastDue, 1) : daysPastDue });
       }
     });
@@ -129,8 +138,8 @@ export default function DashboardPage() {
       if (isNaN(d.getTime())) return;
       const idx = keys.findIndex((k) => k.year === d.getFullYear() && k.month === d.getMonth());
       if (idx === -1) return;
-      if (inv.status === "paid") paid[idx] += inv.amount;
-      else unpaid[idx] += inv.amount;
+      paid[idx] += inv.paidAmount;
+      unpaid[idx] += inv.remaining;
     });
 
     return {
@@ -298,7 +307,12 @@ export default function DashboardPage() {
                         {inv.number} · {dueLabel(inv)}
                       </p>
                     </div>
-                    <p className="text-sm font-semibold text-gray-900 tabular-nums shrink-0">{rupiah(inv.amount)}</p>
+                    <div className="text-right shrink-0">
+                      <p className="text-sm font-semibold text-gray-900 tabular-nums">{rupiah(inv.remaining)}</p>
+                      {inv.paidAmount > 0 && inv.remaining < inv.amount && (
+                        <p className="text-[11px] text-gray-400 tabular-nums">dari {rupiah(inv.amount)}</p>
+                      )}
+                    </div>
                   </Link>
                 </li>
               ))}

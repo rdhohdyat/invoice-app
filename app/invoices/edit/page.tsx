@@ -193,6 +193,7 @@ function EditInvoiceContent() {
   const previewData: InvoicePDFData = {
     number: invoiceNumber,
     projectName: projectName.trim() || undefined,
+    language: profile?.invoice_language === "en" ? "en" : "id",
     status,
     date: invoiceDate,
     dueDate,

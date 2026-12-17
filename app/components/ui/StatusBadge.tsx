@@ -4,6 +4,7 @@ export type StatusVariant = "paid" | "unpaid" | "partial" | "overdue" | "draft" 
 
 export interface StatusBadgeProps {
   status: StatusVariant | string;
+  label?: string;
 }
 
 // Color carries the invoice state; the label carries it too, so the badge
@@ -18,12 +19,12 @@ const statusStyles: Record<string, { className: string; label: string }> = {
   cancelled: { className: "bg-gray-100 text-gray-500 line-through", label: "Cancelled" },
 };
 
-export const StatusBadge: React.FC<StatusBadgeProps> = ({ status }) => {
+export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, label }) => {
   const key = status.toLowerCase();
   const style = statusStyles[key] || {
     className: "bg-gray-100 text-gray-600",
     label: status.charAt(0).toUpperCase() + status.slice(1),
   };
 
-  return <span className={`status-badge ${style.className}`}>{style.label}</span>;
+  return <span className={`status-badge ${style.className}`}>{label || style.label}</span>;
 };
