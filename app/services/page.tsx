@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { Icon } from "@iconify/react";
-import { Button, Input, Modal, useToast } from "@/app/components/ui";
+import { Button, Input, Modal, ContextMenu, useToast } from "@/app/components/ui";
 import { createClient } from "@/utils/supabase/client";
 import { Service as SupabaseService } from "@/app/lib/types";
 
@@ -14,6 +14,14 @@ export default function ServicesPage() {
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [sortBy, setSortBy] = useState<string>("newest");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    service: ServiceItem;
+  } | null>(null);
   const [activeModal, setActiveModal] = useState<string | null>(null);
 
   // Form State
@@ -31,7 +39,9 @@ export default function ServicesPage() {
   const fetchServices = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
-    const { data: { user } } = await supabase.auth.getUser();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
     if (!user) return;
 
     const { data, error } = await supabase
@@ -74,48 +84,48 @@ export default function ServicesPage() {
   };
 
   const handleSaveService = async () => {
-    if (!serviceForm.title) {
-      showToast("Nama layanan wajib diisi.", "warning");
+    if (!serviceForm.title.trim()) {
+      showToast("Service name is required.", "warning");
       return;
     }
 
     const parsedPrice = parseInt(serviceForm.price.replace(/\D/g, "")) || 0;
-    const { data: { user } } = await supabase.auth.getUser();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
     if (!user) {
-      showToast("Sesi telah berakhir, silakan login kembali.", "error");
+      showToast("Session expired. Please sign in again.", "error");
       return;
     }
 
     if (editingService) {
-      // Edit mode in Supabase
       const { error } = await supabase
         .from("services")
         .update({
-          name: serviceForm.title,
-          description: serviceForm.desc,
+          name: serviceForm.title.trim(),
+          description: serviceForm.desc.trim(),
           price: parsedPrice,
         })
         .eq("id", editingService.id);
 
       if (error) {
-        showToast(error.message || "Gagal memperbarui layanan.", "error");
+        showToast(error.message || "Could not update service.", "error");
       } else {
-        showToast(`Layanan ${serviceForm.title} berhasil diperbarui!`, "success");
+        showToast(`${serviceForm.title} updated.`, "success");
         fetchServices();
       }
     } else {
-      // Add mode in Supabase
       const { error } = await supabase.from("services").insert({
         user_id: user.id,
-        name: serviceForm.title,
-        description: serviceForm.desc,
+        name: serviceForm.title.trim(),
+        description: serviceForm.desc.trim(),
         price: parsedPrice,
       });
 
       if (error) {
-        showToast(error.message || "Gagal menambahkan layanan.", "error");
+        showToast(error.message || "Could not add service.", "error");
       } else {
-        showToast(`Layanan ${serviceForm.title} berhasil ditambahkan!`, "success");
+        showToast(`${serviceForm.title} added.`, "success");
         fetchServices();
       }
     }
@@ -128,15 +138,82 @@ export default function ServicesPage() {
     if (deletingServiceId) {
       const { error } = await supabase.from("services").delete().eq("id", deletingServiceId);
       if (error) {
-        showToast(error.message || "Gagal menghapus layanan.", "error");
+        showToast(error.message || "Could not delete service.", "error");
       } else {
-        showToast("Layanan berhasil dihapus.", "info");
+        showToast("Service deleted.", "info");
+        if (selectedId === deletingServiceId) setSelectedId(null);
         fetchServices();
       }
     }
     setActiveModal(null);
     setDeletingServiceId(null);
   };
+
+  const filteredServices = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return services
+      .filter(
+        (s) =>
+          !q ||
+          s.name.toLowerCase().includes(q) ||
+          (s.description && s.description.toLowerCase().includes(q))
+      )
+      .sort((a, b) => {
+        switch (sortBy) {
+          case "name-asc":
+            return a.name.localeCompare(b.name, "id");
+          case "price-desc":
+            return Number(b.price) - Number(a.price);
+          case "price-asc":
+            return Number(a.price) - Number(b.price);
+          default:
+            return b.created_at.localeCompare(a.created_at);
+        }
+      });
+  }, [services, searchQuery, sortBy]);
+
+  useEffect(() => {
+    if (loading || loadError || filteredServices.length === 0) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (activeModal || contextMenu) return;
+      const target = e.target as HTMLElement | null;
+      const isEditing =
+        !!target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (isEditing) return;
+
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        const idx = filteredServices.findIndex((s) => s.id === selectedId);
+        const nextIdx = idx < 0 ? 0 : Math.min(idx + 1, filteredServices.length - 1);
+        setSelectedId(filteredServices[nextIdx].id);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        const idx = filteredServices.findIndex((s) => s.id === selectedId);
+        const prevIdx = idx <= 0 ? 0 : idx - 1;
+        setSelectedId(filteredServices[prevIdx].id);
+      } else if (e.key === "Enter" && selectedId) {
+        const activeTag = document.activeElement?.tagName;
+        if (activeTag === "A" || activeTag === "BUTTON") return;
+        const targetSrv = filteredServices.find((s) => s.id === selectedId);
+        if (targetSrv) {
+          e.preventDefault();
+          openEditModal(targetSrv);
+        }
+      } else if ((e.key === "Delete" || e.key === "Backspace") && selectedId) {
+        e.preventDefault();
+        setDeletingServiceId(selectedId);
+        setActiveModal("modal-delete");
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [loading, loadError, filteredServices, selectedId, activeModal, contextMenu]);
 
   return (
     <div>
@@ -150,81 +227,159 @@ export default function ServicesPage() {
         </Button>
       </div>
 
-      {loading && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="bg-surface border border-gray-100 rounded-xl2 p-5 h-36 animate-pulse"></div>
-          ))}
-        </div>
-      )}
-
-      {!loading && loadError && (
-        <div role="alert" className="bg-surface border border-gray-100 rounded-xl2 p-12 text-center shadow-soft">
-          <div className="w-12 h-12 rounded-full bg-red-50 text-red-400 flex items-center justify-center mx-auto mb-3">
-            <Icon icon="solar:danger-triangle-bold" className="text-2xl" />
+      <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft overflow-hidden">
+        {/* Search & Sort Bar */}
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 border-b border-gray-100">
+          <div className="relative w-full sm:w-72">
+            <Icon
+              icon="solar:magnifer-linear"
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              placeholder="Search services..."
+              aria-label="Search services"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-9 pr-3 py-2 rounded-lg bg-gray-50 border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200 placeholder:text-gray-300"
+            />
           </div>
-          <h3 className="font-semibold text-gray-800 text-sm">Could not load services</h3>
-          <p className="text-xs text-gray-400 mt-1 max-w-xs mx-auto">{loadError}</p>
-          <Button variant="secondary" size="sm" className="mt-4" icon="solar:restart-bold" onClick={fetchServices}>
-            Try again
-          </Button>
-        </div>
-      )}
 
-      {!loading && !loadError && services.length === 0 && (
-        <div className="bg-surface border border-gray-100 rounded-xl2 p-12 text-center shadow-soft">
-          <div className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-3 text-gray-400">
-            <Icon icon="solar:box-bold-duotone" className="text-2xl" />
-          </div>
-          <h3 className="font-semibold text-gray-700 text-sm">No services yet</h3>
-          <p className="text-xs text-gray-400 mt-1 max-w-xs mx-auto">
-            Add your freelance services or packages to reuse them when creating invoices.
-          </p>
-          <Button variant="primary" size="sm" className="mt-4" icon="solar:add-circle-bold" onClick={openAddModal}>
-            Add Service
-          </Button>
-        </div>
-      )}
-
-      {!loading && !loadError && services.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {services.map((srv) => (
-            <div key={srv.id} className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-5">
-              <div className="w-10 h-10 rounded-xl bg-brand-50 flex items-center justify-center mb-4">
-                <Icon icon={srv.icon} className="text-brand-600 text-lg" />
-              </div>
-              <h3 className="font-semibold text-gray-900 mb-1">{srv.name}</h3>
-              <p className="text-xs text-gray-400 mb-4 line-clamp-2">{srv.description || "Tanpa deskripsi"}</p>
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-gray-800">
-                  Rp {srv.price.toLocaleString("id-ID")}
-                </span>
-                <div className="flex gap-1.5">
-                  <button
-                    onClick={() => openEditModal(srv)}
-                    title="Edit Service"
-                    aria-label={`Edit ${srv.name}`}
-                    className="w-11 h-11 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-brand-600 cursor-pointer"
-                  >
-                    <Icon icon="solar:pen-2-linear" aria-hidden="true" />
-                  </button>
-                  <button
-                    onClick={() => {
-                      setDeletingServiceId(srv.id);
-                      setActiveModal("modal-delete");
-                    }}
-                    title="Delete Service"
-                    aria-label={`Delete ${srv.name}`}
-                    className="w-11 h-11 rounded-lg hover:bg-red-50 flex items-center justify-center text-gray-400 hover:text-red-400 cursor-pointer"
-                  >
-                    <Icon icon="solar:trash-bin-trash-linear" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
+          <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="relative">
+              <Icon
+                icon="solar:sort-vertical-linear"
+                className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none"
+                aria-hidden="true"
+              />
+              <select
+                aria-label="Sort services"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="appearance-none pl-8 pr-3 py-2 rounded-lg border border-gray-200 bg-surface text-xs font-medium text-gray-600 hover:bg-gray-50 cursor-pointer"
+              >
+                <option value="newest">Sort: Newest</option>
+                <option value="name-asc">Sort: Name (A-Z)</option>
+                <option value="price-desc">Sort: Price (High-Low)</option>
+                <option value="price-asc">Sort: Price (Low-High)</option>
+              </select>
             </div>
-          ))}
+          </div>
         </div>
-      )}
+
+        {/* Loading State */}
+        {loading && (
+          <div className="p-8 text-center">
+            <div className="inline-block w-6 h-6 border-2 border-brand-600 border-t-transparent rounded-full animate-spin"></div>
+            <p className="text-xs text-gray-400 mt-2">Loading services...</p>
+          </div>
+        )}
+
+        {/* Error State */}
+        {!loading && loadError && (
+          <div role="alert" className="p-12 text-center">
+            <div className="w-12 h-12 rounded-full bg-red-50 text-red-400 flex items-center justify-center mx-auto mb-3">
+              <Icon icon="solar:danger-triangle-bold" className="text-2xl" />
+            </div>
+            <h3 className="font-semibold text-gray-800 text-sm">Could not load services</h3>
+            <p className="text-xs text-gray-400 mt-1 max-w-xs mx-auto">{loadError}</p>
+            <Button variant="secondary" size="sm" className="mt-4" icon="solar:restart-bold" onClick={fetchServices}>
+              Try again
+            </Button>
+          </div>
+        )}
+
+        {/* Empty State */}
+        {!loading && !loadError && filteredServices.length === 0 && (
+          <div className="p-12 text-center">
+            <div className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-3 text-gray-400">
+              <Icon icon="solar:box-bold-duotone" className="text-2xl" />
+            </div>
+            <h3 className="font-semibold text-gray-700 text-sm">
+              {searchQuery ? "No matching services" : "No services yet"}
+            </h3>
+            <p className="text-xs text-gray-400 mt-1 max-w-xs mx-auto">
+              {searchQuery
+                ? "Try a different search keyword."
+                : "Add your freelance services or packages to reuse them when creating invoices."}
+            </p>
+            {!searchQuery && (
+              <Button variant="primary" size="sm" className="mt-4" icon="solar:add-circle-bold" onClick={openAddModal}>
+                Add Service
+              </Button>
+            )}
+          </div>
+        )}
+
+        {/* Table Content */}
+        {!loading && !loadError && filteredServices.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm md:text-[13px]">
+              <thead className="sticky top-0 z-10 bg-gray-50">
+                <tr className="text-left text-gray-400 text-xs border-b border-gray-100">
+                  <th className="font-medium px-4 py-2.5">Service</th>
+                  <th className="font-medium px-4 py-2.5">Description</th>
+                  <th className="font-medium px-4 py-2.5 text-right">Price</th>
+                  <th className="font-medium px-3 py-2.5 w-12 text-right">
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-50">
+                {filteredServices.map((srv) => {
+                  const isSelected = selectedId === srv.id;
+                  return (
+                    <tr
+                      key={srv.id}
+                      onClick={() => setSelectedId(srv.id)}
+                      onDoubleClick={() => openEditModal(srv)}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        setSelectedId(srv.id);
+                        setContextMenu({ x: e.clientX, y: e.clientY, service: srv });
+                      }}
+                      className={`group transition cursor-pointer ${
+                        isSelected ? "bg-brand-50/60" : "hover:bg-gray-50/60"
+                      }`}
+                    >
+                      <td className="px-4 py-3 md:py-2 font-medium text-gray-800 whitespace-nowrap">
+                        {srv.name}
+                      </td>
+                      <td className="px-4 py-3 md:py-2 text-gray-400 max-w-md truncate">
+                        {srv.description || "-"}
+                      </td>
+                      <td className="px-4 py-3 md:py-2 text-right font-medium text-gray-800 whitespace-nowrap">
+                        Rp {srv.price.toLocaleString("id-ID")}
+                      </td>
+                      <td className="px-3 py-3 md:py-2 text-right">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            setSelectedId(srv.id);
+                            setContextMenu({
+                              x: rect.left - 150,
+                              y: rect.bottom + 4,
+                              service: srv,
+                            });
+                          }}
+                          title="More actions"
+                          aria-label={`Actions for ${srv.name}`}
+                          className="w-11 h-11 md:w-7 md:h-7 rounded-md hover:bg-gray-100 inline-flex items-center justify-center text-gray-400 hover:text-gray-900 transition-opacity cursor-pointer md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+                        >
+                          <Icon icon="solar:menu-dots-bold" className="text-base" aria-hidden="true" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
 
       {/* Add / Edit Service Modal */}
       <Modal
@@ -242,13 +397,12 @@ export default function ServicesPage() {
           />
           <div>
             <label className="block text-xs font-medium text-gray-500 mb-1.5">Description</label>
-
             <textarea
               rows={3}
-              placeholder="Detail singkat pekerjaan atau scope jasa..."
+              placeholder="Short scope or deliverables..."
               value={serviceForm.desc}
               onChange={(e) => setServiceForm({ ...serviceForm, desc: e.target.value })}
-              className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200 placeholder:text-gray-300"
+              className="w-full px-3 py-2.5 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200 placeholder:text-gray-300"
             ></textarea>
           </div>
           <Input
@@ -280,7 +434,7 @@ export default function ServicesPage() {
             <Icon icon="solar:danger-triangle-bold" className="text-2xl" />
           </div>
           <p className="text-sm text-gray-600">
-            Apakah kamu yakin ingin menghapus layanan ini? Tindakan ini tidak dapat dibatalkan.
+            Are you sure you want to delete this service? This action cannot be undone.
           </p>
           <div className="flex gap-2.5 mt-5">
             <Button variant="secondary" className="flex-1" onClick={() => setActiveModal(null)}>
@@ -292,6 +446,33 @@ export default function ServicesPage() {
           </div>
         </div>
       </Modal>
+
+      <ContextMenu
+        x={contextMenu?.x ?? 0}
+        y={contextMenu?.y ?? 0}
+        isOpen={!!contextMenu}
+        onClose={() => setContextMenu(null)}
+        items={
+          contextMenu
+            ? [
+                {
+                  label: "Edit Service",
+                  icon: "solar:pen-2-linear",
+                  onClick: () => openEditModal(contextMenu.service),
+                },
+                {
+                  label: "Delete Service",
+                  icon: "solar:trash-bin-trash-linear",
+                  danger: true,
+                  onClick: () => {
+                    setDeletingServiceId(contextMenu.service.id);
+                    setActiveModal("modal-delete");
+                  },
+                },
+              ]
+            : []
+        }
+      />
     </div>
   );
 }

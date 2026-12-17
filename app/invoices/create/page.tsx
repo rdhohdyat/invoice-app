@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Icon } from "@iconify/react";
 import { Button, useToast } from "@/app/components/ui";
+import { InvoicePreviewCard } from "@/app/components/InvoicePreviewCard";
+import { InvoicePDFData } from "@/app/components/InvoicePDFDocument";
 import { createClient } from "@/utils/supabase/client";
 import { Client, Service } from "@/app/lib/types";
 
@@ -41,6 +43,12 @@ export default function CreateInvoicePage() {
   const [bankName, setBankName] = useState<string>("");
   const [accountNumber, setAccountNumber] = useState<string>("");
   const [accountHolder, setAccountHolder] = useState<string>("");
+  const [businessProfile, setBusinessProfile] = useState({
+    companyName: "",
+    companyEmail: "",
+    companyPhone: "",
+  });
+  const [mobileTab, setMobileTab] = useState<"form" | "preview">("form");
 
   // Fetch clients, services, and default bank info from Supabase Profile
   useEffect(() => {
@@ -51,7 +59,11 @@ export default function CreateInvoicePage() {
       const [clientsRes, servicesRes, profileRes] = await Promise.all([
         supabase.from("clients").select("*").eq("user_id", user.id).order("name"),
         supabase.from("services").select("*").eq("user_id", user.id).order("name"),
-        supabase.from("profiles").select("bank_name, account_number, account_holder").eq("id", user.id).maybeSingle(),
+        supabase
+          .from("profiles")
+          .select("full_name, company_name, email, phone, bank_name, account_number, account_holder")
+          .eq("id", user.id)
+          .maybeSingle(),
       ]);
 
       if (clientsRes.data) setClients(clientsRes.data);
@@ -60,6 +72,17 @@ export default function CreateInvoicePage() {
         setBankName(profileRes.data.bank_name || "");
         setAccountNumber(profileRes.data.account_number || "");
         setAccountHolder(profileRes.data.account_holder || "");
+        setBusinessProfile({
+          companyName: profileRes.data.company_name || profileRes.data.full_name || "",
+          companyEmail: profileRes.data.email || user.email || "",
+          companyPhone: profileRes.data.phone || "",
+        });
+      } else {
+        setBusinessProfile({
+          companyName: "",
+          companyEmail: user.email || "",
+          companyPhone: "",
+        });
       }
       setLoadingOptions(false);
     }
@@ -70,6 +93,29 @@ export default function CreateInvoicePage() {
   const subtotal = items.reduce((acc, item) => acc + item.quantity * item.price, 0);
   const taxAmount = Math.round(((subtotal - discount) * taxRate) / 100);
   const total = Math.max(0, subtotal - discount + taxAmount);
+
+  const selectedClient = clients.find((c) => c.id === selectedClientId);
+  const previewData: InvoicePDFData = {
+    number: "DRAFT (Auto)",
+    status: "draft",
+    date,
+    dueDate,
+    companyName: businessProfile.companyName,
+    companyEmail: businessProfile.companyEmail,
+    companyPhone: businessProfile.companyPhone,
+    clientName: selectedClient?.name || "Unspecified Client",
+    clientEmail: selectedClient?.email || "-",
+    clientAddress: selectedClient?.address || "-",
+    items: items.map(({ description, quantity, price }) => ({ description, quantity, price })),
+    subtotal,
+    discount,
+    tax: taxAmount,
+    total,
+    bankName,
+    accountNumber,
+    accountHolder,
+    notes,
+  };
 
   const handleAddItem = () => {
     setItems((prev) => [
@@ -167,8 +213,30 @@ export default function CreateInvoicePage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 space-y-5">
+      {/* Mobile / Tablet Form vs Preview Toggle */}
+      <div className="flex xl:hidden gap-1.5 mb-4 p-1 rounded-lg bg-surface border border-gray-100 w-fit">
+        <button
+          type="button"
+          onClick={() => setMobileTab("form")}
+          className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer transition ${
+            mobileTab === "form" ? "bg-brand-50 text-brand-300" : "text-gray-400 hover:text-gray-700"
+          }`}
+        >
+          Form
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileTab("preview")}
+          className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer transition ${
+            mobileTab === "preview" ? "bg-brand-50 text-brand-300" : "text-gray-400 hover:text-gray-700"
+          }`}
+        >
+          Preview
+        </button>
+      </div>
+
+      <div className="xl:grid xl:grid-cols-12 xl:gap-6 items-start">
+        <div className={`xl:col-span-6 space-y-5 ${mobileTab === "preview" ? "hidden xl:block" : ""}`}>
           {/* Invoice Header Form */}
           <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-5">
             <h3 className="font-semibold text-gray-900 text-sm mb-4">Invoice Information</h3>
@@ -179,7 +247,7 @@ export default function CreateInvoicePage() {
                   type="text"
                   value="Dibuat otomatis saat disimpan"
                   disabled
-                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-gray-50 text-gray-400"
+                  className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm bg-gray-50 text-gray-400"
                 />
               </div>
               <div>
@@ -188,7 +256,7 @@ export default function CreateInvoicePage() {
                   <select
                     value={selectedClientId}
                     onChange={(e) => setSelectedClientId(e.target.value)}
-                    className="w-full appearance-none px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
+                    className="w-full appearance-none px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
                   >
                     <option value="">-- Pilih Client --</option>
                     {clients.map((c) => (
@@ -214,7 +282,7 @@ export default function CreateInvoicePage() {
                   type="date"
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
+                  className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
                 />
               </div>
               <div>
@@ -223,7 +291,7 @@ export default function CreateInvoicePage() {
                   type="date"
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
+                  className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
                 />
               </div>
             </div>
@@ -240,7 +308,7 @@ export default function CreateInvoicePage() {
 
             <div className="space-y-3">
               {items.map((item, index) => (
-                <div key={item.id} className="p-3 bg-gray-50/70 rounded-xl border border-gray-100 space-y-2">
+                <div key={item.id} className="p-3 bg-gray-50/70 rounded-lg border border-gray-100 space-y-2">
                   <div className="grid grid-cols-12 gap-2 items-center">
                     <div className="col-span-12 sm:col-span-6">
                       <input
@@ -349,7 +417,7 @@ export default function CreateInvoicePage() {
                   value={bankName}
                   onChange={(e) => setBankName(e.target.value)}
                   placeholder="e.g. Bank BCA"
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
+                  className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
                 />
               </div>
               <div>
@@ -359,7 +427,7 @@ export default function CreateInvoicePage() {
                   value={accountNumber}
                   onChange={(e) => setAccountNumber(e.target.value)}
                   placeholder="e.g. 1234567890"
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
+                  className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
                 />
               </div>
               <div>
@@ -369,7 +437,7 @@ export default function CreateInvoicePage() {
                   value={accountHolder}
                   onChange={(e) => setAccountHolder(e.target.value)}
                   placeholder="e.g. Ridho Hidayat"
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
+                  className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
                 />
               </div>
             </div>
@@ -381,14 +449,12 @@ export default function CreateInvoicePage() {
               rows={3}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200 placeholder:text-gray-300"
+              className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200 placeholder:text-gray-300"
               placeholder="Catatan tambahan untuk invoice ini..."
             ></textarea>
           </div>
-        </div>
 
-        {/* Right Summary Column */}
-        <div className="space-y-5">
+          {/* Summary */}
           <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-5">
             <h3 className="font-semibold text-gray-900 text-sm mb-4">Summary</h3>
             <div className="space-y-3 text-sm">
@@ -426,13 +492,20 @@ export default function CreateInvoicePage() {
 
             <Button
               variant="primary"
-              className="w-full mt-6"
+              size="sm"
+              className="w-full mt-5"
               isLoading={saving}
               onClick={() => handleSaveInvoice("sent")}
             >
               Save & Send Invoice
             </Button>
           </div>
+        </div>
+
+        {/* Live Preview Column */}
+        <div className={`xl:col-span-6 xl:sticky xl:top-4 mt-5 xl:mt-0 ${mobileTab === "form" ? "hidden xl:block" : ""}`}>
+          <p className="text-[11px] font-medium text-gray-400 mb-2 select-none">Live Preview</p>
+          <InvoicePreviewCard data={previewData} compact />
         </div>
       </div>
     </div>

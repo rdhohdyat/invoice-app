@@ -31,10 +31,12 @@ export const Button: React.FC<ButtonProps> = ({
   };
 
   const sizeStyles = {
-    sm: "px-3 py-1.5 text-xs gap-1.5",
-    md: "px-4 py-2.5 text-sm gap-2",
-    lg: "px-5 py-3 text-base gap-2.5",
+    sm: "px-2.5 py-1 text-xs gap-1.5",
+    md: "px-3 py-2 md:py-1.5 text-[13px] gap-1.5",
+    lg: "px-4 py-2.5 text-sm gap-2",
   };
+
+  const iconSize = size === "lg" ? "text-lg" : "text-base";
 
   return (
     <button
@@ -43,9 +45,9 @@ export const Button: React.FC<ButtonProps> = ({
       {...props}
     >
       {isLoading ? (
-        <Icon icon="solar:spinner-linear" className="animate-spin text-lg" />
+        <Icon icon="solar:spinner-linear" className={`animate-spin ${iconSize}`} />
       ) : (
-        icon && <Icon icon={icon} className="text-lg" />
+        icon && <Icon icon={icon} className={iconSize} />
       )}
       {children}
     </button>

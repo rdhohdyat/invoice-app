@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Icon } from "@iconify/react";
-import { Button, StatusBadge, Input, Modal, useToast } from "@/app/components/ui";
+import { Button, StatusBadge, Input, Modal, ContextMenu, useToast } from "@/app/components/ui";
+import { InvoiceInspector } from "@/app/components/InvoiceInspector";
 import { createClient } from "@/utils/supabase/client";
 import { InvoiceStatus } from "@/app/lib/types";
 
@@ -17,12 +19,24 @@ export interface InvoiceDisplayItem {
   status: InvoiceStatus;
 }
 
+type SortField = "date" | "dueDate" | "amount" | "number" | "status";
+
 export default function InvoicesPage() {
+  const router = useRouter();
   const [invoices, setInvoices] = useState<InvoiceDisplayItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [filterStatus, setFilterStatus] = useState<string>("All");
+  const [sortField, setSortField] = useState<SortField>("date");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [inspectorId, setInspectorId] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    invoice: InvoiceDisplayItem;
+  } | null>(null);
   const [activeModal, setActiveModal] = useState<string | null>(null);
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
 
@@ -76,6 +90,8 @@ export default function InvoicesPage() {
         showToast(delErr.message || "Gagal menghapus invoice.", "error");
       } else {
         showToast("Invoice berhasil dihapus.", "info");
+        if (selectedId === selectedInvoiceId) setSelectedId(null);
+        if (inspectorId === selectedInvoiceId) setInspectorId(null);
         fetchInvoices();
       }
     }
@@ -83,14 +99,95 @@ export default function InvoicesPage() {
     setSelectedInvoiceId(null);
   };
 
-  const filteredInvoices = invoices.filter((inv) => {
-    const matchesSearch =
-      inv.number.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      inv.clientName.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesFilter =
-      filterStatus === "All" || inv.status.toLowerCase() === filterStatus.toLowerCase();
-    return matchesSearch && matchesFilter;
-  });
+  const handleMarkAsPaid = async (inv: InvoiceDisplayItem) => {
+    const { error: updErr } = await supabase
+      .from("invoices")
+      .update({ status: "paid" })
+      .eq("id", inv.id);
+
+    if (updErr) {
+      showToast(updErr.message || "Could not update invoice status.", "error");
+    } else {
+      showToast(`${inv.number} marked as paid.`, "success");
+      setInvoices((prev) =>
+        prev.map((item) => (item.id === inv.id ? { ...item, status: "paid" } : item))
+      );
+    }
+  };
+
+  const toggleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
+    } else {
+      setSortField(field);
+      setSortDir(field === "amount" || field === "date" ? "desc" : "asc");
+    }
+  };
+
+  const filteredInvoices = useMemo(() => {
+    return invoices.filter((inv) => {
+      const matchesSearch =
+        inv.number.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        inv.clientName.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesFilter =
+        filterStatus === "All" || inv.status.toLowerCase() === filterStatus.toLowerCase();
+      return matchesSearch && matchesFilter;
+    });
+  }, [invoices, searchQuery, filterStatus]);
+
+  const sortedInvoices = useMemo(() => {
+    const list = [...filteredInvoices];
+    list.sort((a, b) => {
+      let cmp = 0;
+      if (sortField === "amount") {
+        cmp = a.amount - b.amount;
+      } else {
+        cmp = String(a[sortField] || "").localeCompare(String(b[sortField] || ""));
+      }
+      return sortDir === "asc" ? cmp : -cmp;
+    });
+    return list;
+  }, [filteredInvoices, sortField, sortDir]);
+
+  useEffect(() => {
+    if (loading || error || sortedInvoices.length === 0) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (activeModal || contextMenu) return;
+      const target = e.target as HTMLElement | null;
+      const isEditing =
+        !!target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (isEditing) return;
+
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        const idx = sortedInvoices.findIndex((inv) => inv.id === selectedId);
+        const nextIdx = idx < 0 ? 0 : Math.min(idx + 1, sortedInvoices.length - 1);
+        setSelectedId(sortedInvoices[nextIdx].id);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        const idx = sortedInvoices.findIndex((inv) => inv.id === selectedId);
+        const prevIdx = idx <= 0 ? 0 : idx - 1;
+        setSelectedId(sortedInvoices[prevIdx].id);
+      } else if (e.key === "Enter" && selectedId) {
+        const activeTag = document.activeElement?.tagName;
+        if (activeTag === "A" || activeTag === "BUTTON") return;
+        e.preventDefault();
+        router.push(`/invoices/${selectedId}`);
+      } else if ((e.key === "Delete" || e.key === "Backspace") && selectedId) {
+        e.preventDefault();
+        setSelectedInvoiceId(selectedId);
+        setActiveModal("modal-delete");
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [loading, error, sortedInvoices, selectedId, activeModal, contextMenu, router]);
 
   return (
     <div>
@@ -179,64 +276,189 @@ export default function InvoicesPage() {
           </div>
         )}
 
-        {/* State 4: Data Table */}
-        {!loading && !error && filteredInvoices.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm md:text-[13px]">
-              <thead className="sticky top-0 z-10 bg-gray-50">
-                <tr className="text-left text-gray-400 text-xs border-b border-gray-100">
-                  <th className="font-medium px-4 py-2.5">Invoice</th>
-                  <th className="font-medium px-4 py-2.5">Client</th>
-                  <th className="font-medium px-4 py-2.5">Date</th>
-                  <th className="font-medium px-4 py-2.5">Due Date</th>
-                  <th className="font-medium px-4 py-2.5">Amount</th>
-                  <th className="font-medium px-4 py-2.5">Status</th>
-                  <th className="font-medium px-4 py-2.5 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-50">
-                {filteredInvoices.map((inv) => (
-                  <tr key={inv.id} className="hover:bg-gray-50/60 transition">
-                    <td className="px-4 py-3 md:py-2 font-mono font-medium text-gray-800">{inv.number}</td>
-                    <td className="px-4 py-3 md:py-2 text-gray-600">{inv.clientName}</td>
-                    <td className="px-4 py-3 md:py-2 text-gray-500">{inv.date}</td>
-                    <td className="px-4 py-3 md:py-2 text-gray-500">{inv.dueDate}</td>
-                    <td className="px-4 py-3 md:py-2 text-gray-800 font-medium">
-                      Rp {inv.amount.toLocaleString("id-ID")}
-                    </td>
-                    <td className="px-4 py-3 md:py-2">
-                      <StatusBadge status={inv.status} />
-                    </td>
-                    <td className="px-4 py-3 md:py-2 text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <Link
-                          href={`/invoices/${inv.id}`}
-                          title="View Invoice"
-                          aria-label={`View invoice ${inv.number}`}
-                          className="w-11 h-11 md:w-8 md:h-8 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-brand-600 cursor-pointer"
-                        >
-                          <Icon icon="solar:eye-linear" aria-hidden="true" />
-                        </Link>
-                        <button
-                          onClick={() => {
-                            setSelectedInvoiceId(inv.id);
-                            setActiveModal("modal-delete");
-                          }}
-                          title="Delete Invoice"
-                          aria-label={`Delete invoice ${inv.number}`}
-                          className="w-11 h-11 md:w-8 md:h-8 rounded-lg hover:bg-red-50 flex items-center justify-center text-gray-400 hover:text-red-400 cursor-pointer"
-                        >
-                          <Icon icon="solar:trash-bin-trash-linear" aria-hidden="true" />
-                        </button>
-                      </div>
-                    </td>
+        {/* State 4: Data Table + Split Inspector */}
+        {!loading && !error && sortedInvoices.length > 0 && (
+          <div className="flex items-stretch min-w-0">
+            <div className="flex-1 min-w-0 overflow-x-auto">
+              <table className="w-full text-sm md:text-[13px]">
+                <thead className="sticky top-0 z-10 bg-gray-50">
+                  <tr className="text-left text-gray-400 text-xs border-b border-gray-100">
+                    {(
+                      [
+                        { field: "number", label: "Invoice" },
+                        { field: null, label: "Client" },
+                        { field: "date", label: "Date" },
+                        { field: "dueDate", label: "Due Date" },
+                        { field: "amount", label: "Amount" },
+                        { field: "status", label: "Status" },
+                      ] as const
+                    ).map((col) => (
+                      <th
+                        key={col.label}
+                        aria-sort={
+                          col.field && sortField === col.field
+                            ? sortDir === "asc"
+                              ? "ascending"
+                              : "descending"
+                            : undefined
+                        }
+                        className="font-medium px-4 py-2.5"
+                      >
+                        {col.field ? (
+                          <button
+                            type="button"
+                            onClick={() => toggleSort(col.field)}
+                            className="inline-flex items-center gap-1 hover:text-gray-700 cursor-pointer"
+                          >
+                            <span>{col.label}</span>
+                            {sortField === col.field && (
+                              <Icon
+                                icon={
+                                  sortDir === "asc"
+                                    ? "solar:alt-arrow-up-linear"
+                                    : "solar:alt-arrow-down-linear"
+                                }
+                                className="text-xs text-brand-400"
+                                aria-hidden="true"
+                              />
+                            )}
+                          </button>
+                        ) : (
+                          col.label
+                        )}
+                      </th>
+                    ))}
+                    <th className="font-medium px-3 py-2.5 w-12 text-right">
+                      <span className="sr-only">Actions</span>
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-gray-50">
+                  {sortedInvoices.map((inv) => {
+                    const isSelected = selectedId === inv.id;
+                    return (
+                      <tr
+                        key={inv.id}
+                        onClick={() => setSelectedId(inv.id)}
+                        onDoubleClick={() => setInspectorId(inv.id)}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          setSelectedId(inv.id);
+                          setContextMenu({ x: e.clientX, y: e.clientY, invoice: inv });
+                        }}
+                        className={`group transition cursor-pointer ${
+                          isSelected ? "bg-brand-50/60" : "hover:bg-gray-50/60"
+                        }`}
+                      >
+                        <td className="px-4 py-3 md:py-2 font-mono font-medium text-gray-800 whitespace-nowrap">
+                          <Link
+                            href={`/invoices/${inv.id}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="hover:text-brand-300 hover:underline"
+                          >
+                            {inv.number}
+                          </Link>
+                        </td>
+                        <td className="px-4 py-3 md:py-2 text-gray-600">{inv.clientName}</td>
+                        <td className="px-4 py-3 md:py-2 text-gray-500 whitespace-nowrap">{inv.date}</td>
+                        <td className="px-4 py-3 md:py-2 text-gray-500 whitespace-nowrap">{inv.dueDate}</td>
+                        <td className="px-4 py-3 md:py-2 text-gray-800 font-medium whitespace-nowrap">
+                          Rp {inv.amount.toLocaleString("id-ID")}
+                        </td>
+                        <td className="px-4 py-3 md:py-2">
+                          <StatusBadge status={inv.status} />
+                        </td>
+                        <td className="px-3 py-3 md:py-2 text-right">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              setSelectedId(inv.id);
+                              setContextMenu({
+                                x: rect.left - 150,
+                                y: rect.bottom + 4,
+                                invoice: inv,
+                              });
+                            }}
+                            title="More actions"
+                            aria-label={`Actions for invoice ${inv.number}`}
+                            className="w-11 h-11 md:w-7 md:h-7 rounded-md hover:bg-gray-100 inline-flex items-center justify-center text-gray-400 hover:text-gray-900 transition-opacity cursor-pointer md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+                          >
+                            <Icon icon="solar:menu-dots-bold" className="text-base" aria-hidden="true" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {inspectorId && (
+              <InvoiceInspector
+                invoiceId={inspectorId}
+                onClose={() => setInspectorId(null)}
+                onStatusUpdated={(id, status) => {
+                  setInvoices((prev) =>
+                    prev.map((item) => (item.id === id ? { ...item, status } : item))
+                  );
+                }}
+                onDelete={(id) => {
+                  setSelectedInvoiceId(id);
+                  setActiveModal("modal-delete");
+                }}
+              />
+            )}
           </div>
         )}
       </div>
+
+      <ContextMenu
+        x={contextMenu?.x ?? 0}
+        y={contextMenu?.y ?? 0}
+        isOpen={!!contextMenu}
+        onClose={() => setContextMenu(null)}
+        items={
+          contextMenu
+            ? [
+                {
+                  label: "Quick Preview",
+                  icon: "solar:sidebar-minimalistic-linear",
+                  onClick: () => setInspectorId(contextMenu.invoice.id),
+                },
+                {
+                  label: "Open Detail",
+                  icon: "solar:eye-linear",
+                  onClick: () => router.push(`/invoices/${contextMenu.invoice.id}`),
+                },
+                {
+                  label: "Edit Invoice",
+                  icon: "solar:pen-2-linear",
+                  onClick: () => router.push(`/invoices/edit?id=${contextMenu.invoice.id}`),
+                },
+                ...(contextMenu.invoice.status !== "paid"
+                  ? [
+                      {
+                        label: "Mark as Paid",
+                        icon: "solar:check-circle-bold",
+                        onClick: () => handleMarkAsPaid(contextMenu.invoice),
+                      },
+                    ]
+                  : []),
+                {
+                  label: "Delete Invoice",
+                  icon: "solar:trash-bin-trash-linear",
+                  danger: true,
+                  onClick: () => {
+                    setSelectedInvoiceId(contextMenu.invoice.id);
+                    setActiveModal("modal-delete");
+                  },
+                },
+              ]
+            : []
+        }
+      />
 
       {/* Delete Confirmation Modal */}
       <Modal

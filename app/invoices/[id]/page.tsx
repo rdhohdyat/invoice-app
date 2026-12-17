@@ -3,9 +3,10 @@
 import React, { use, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@iconify/react";
-import { Button, StatusBadge, useToast } from "@/app/components/ui";
+import { Button, useToast } from "@/app/components/ui";
 import { pdf } from "@react-pdf/renderer";
 import { InvoicePDFData, InvoicePDFDocument } from "@/app/components/InvoicePDFDocument";
+import { InvoicePreviewCard } from "@/app/components/InvoicePreviewCard";
 import { createClient } from "@/utils/supabase/client";
 import { InvoiceStatus } from "@/app/lib/types";
 
@@ -257,110 +258,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       )}
 
       {/* On-screen Preview Card */}
-      <div className="bg-surface border border-gray-100 rounded-xl2 shadow-card p-6 sm:p-10 max-w-3xl mx-auto print:shadow-none print:border-none print:p-0">
-        <div className="flex flex-col sm:flex-row sm:justify-between gap-6 mb-10">
-          <div>
-            <div className="flex items-center gap-3 mb-3">
-              <img src="/logo.png" alt={invoiceData.companyName || "Business Logo"} className="w-10 h-10 object-contain rounded" />
-              <span className="font-semibold text-gray-900 text-lg">{invoiceData.companyName || "-"}</span>
-            </div>
-            {(invoiceData.companyEmail || invoiceData.companyPhone) && (
-              <p className="text-xs text-gray-400 leading-relaxed">
-                {invoiceData.companyEmail}
-                {invoiceData.companyEmail && invoiceData.companyPhone ? <br /> : null}
-                {invoiceData.companyPhone}
-              </p>
-            )}
-          </div>
-          <div className="sm:text-right">
-            <h2 className="text-2xl font-semibold text-gray-900 tracking-wide">INVOICE</h2>
-            <p className="text-sm text-gray-400">{invoiceData.number}</p>
-            <div className="mt-2 inline-flex">
-              <StatusBadge status={currentStatus} />
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-8 pb-8 border-b border-gray-100">
-          <div>
-            <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Bill To</p>
-            <p className="text-sm font-medium text-gray-800">{invoiceData.clientName}</p>
-            <p className="text-xs text-gray-400">{invoiceData.clientEmail}</p>
-            <p className="text-xs text-gray-400">{invoiceData.clientAddress}</p>
-          </div>
-          <div>
-            <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Invoice Date</p>
-            <p className="text-sm text-gray-700">{invoiceData.date}</p>
-          </div>
-          <div>
-            <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Due Date</p>
-            <p className="text-sm text-gray-700">{invoiceData.dueDate}</p>
-          </div>
-        </div>
-
-        <table className="w-full text-sm mb-8">
-          <thead>
-            <tr className="text-left text-gray-400 text-xs border-b border-gray-100">
-              <th className="font-medium py-2.5">Description</th>
-              <th className="font-medium py-2.5 text-center">Qty</th>
-              <th className="font-medium py-2.5 text-right">Price</th>
-              <th className="font-medium py-2.5 text-right">Total</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-50">
-            {invoiceData.items.map((item, idx) => (
-              <tr key={idx}>
-                <td className="py-3 text-gray-700">{item.description}</td>
-                <td className="py-3 text-center text-gray-500">{item.quantity}</td>
-                <td className="py-3 text-right text-gray-500">Rp {item.price.toLocaleString("id-ID")}</td>
-                <td className="py-3 text-right text-gray-700 font-medium">
-                  Rp {(item.quantity * item.price).toLocaleString("id-ID")}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-
-        <div className="flex justify-end mb-8">
-          <div className="w-full sm:w-64 space-y-2 text-sm">
-            <div className="flex justify-between text-gray-400">
-              <span>Subtotal</span>
-              <span className="text-gray-600">Rp {invoiceData.subtotal.toLocaleString("id-ID")}</span>
-            </div>
-            <div className="flex justify-between text-gray-400">
-              <span>Discount</span>
-              <span className="text-gray-600">Rp {invoiceData.discount.toLocaleString("id-ID")}</span>
-            </div>
-            <div className="flex justify-between text-gray-400">
-              <span>Tax</span>
-              <span className="text-gray-600">Rp {invoiceData.tax.toLocaleString("id-ID")}</span>
-            </div>
-            <div className="flex justify-between pt-2 border-t border-gray-100 text-base">
-              <span className="font-semibold text-gray-900">TOTAL</span>
-              <span className="font-semibold text-brand-600">
-                Rp {invoiceData.total.toLocaleString("id-ID")}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-6 border-t border-dashed border-gray-200">
-          {hasPaymentInfo && (
-            <div>
-              <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">
-                Payment Information
-              </p>
-              <p className="text-sm text-gray-700">{invoiceData.bankName}</p>
-              <p className="text-sm text-gray-700">{invoiceData.accountNumber}</p>
-              <p className="text-sm text-gray-700">{invoiceData.accountHolder}</p>
-            </div>
-          )}
-          <div>
-            <p className="text-[11px] font-semibold text-gray-400 uppercase tracking-wider mb-1.5">Notes</p>
-            <p className="text-sm text-gray-500">{invoiceData.notes}</p>
-          </div>
-        </div>
-      </div>
+      <InvoicePreviewCard data={invoiceData} />
     </div>
   );
 }
