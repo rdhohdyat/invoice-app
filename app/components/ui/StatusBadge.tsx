@@ -1,6 +1,6 @@
 import React from "react";
 
-export type StatusVariant = "paid" | "unpaid" | "overdue" | "draft" | "sent" | "cancelled";
+export type StatusVariant = "paid" | "unpaid" | "partial" | "overdue" | "draft" | "sent" | "cancelled";
 
 export interface StatusBadgeProps {
   status: StatusVariant | string;
@@ -11,6 +11,7 @@ export interface StatusBadgeProps {
 const statusStyles: Record<string, { className: string; label: string }> = {
   paid: { className: "bg-emerald-50 text-emerald-300", label: "Paid" },
   unpaid: { className: "bg-amber-50 text-amber-300", label: "Unpaid" },
+  partial: { className: "bg-violet-50 text-violet-300", label: "Partial" },
   overdue: { className: "bg-red-50 text-red-300", label: "Overdue" },
   draft: { className: "bg-gray-100 text-gray-600", label: "Draft" },
   sent: { className: "bg-blue-50 text-blue-300", label: "Sent" },

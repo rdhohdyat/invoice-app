@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/app/providers/AuthProvider";
-import type { Client, Invoice, InvoiceItem, Profile, Service } from "@/app/lib/types";
+import type { Client, Invoice, InvoiceItem, InvoicePayment, Profile, Service } from "@/app/lib/types";
 
 export interface InvoiceRow extends Omit<Invoice, "clients"> {
   clients?: Pick<Client, "name" | "company"> | null;
@@ -11,6 +11,7 @@ export interface InvoiceRow extends Omit<Invoice, "clients"> {
 export interface InvoiceDetailRow extends Omit<Invoice, "clients"> {
   clients?: Client | null;
   invoice_items?: InvoiceItem[] | null;
+  invoice_payments?: InvoicePayment[] | null;
 }
 
 export interface ClientDetailResult {
@@ -77,7 +78,7 @@ export function useInvoiceDetail(invoiceId: string | null | undefined) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("invoices")
-        .select("*, clients(*), invoice_items(*)")
+        .select("*, clients(*), invoice_items(*), invoice_payments(*)")
         .eq("id", invoiceId!)
         .maybeSingle();
 

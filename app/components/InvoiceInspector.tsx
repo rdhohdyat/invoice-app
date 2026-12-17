@@ -7,6 +7,7 @@ import { Icon } from "@iconify/react";
 import { Button, StatusBadge, useToast } from "@/app/components/ui";
 import type { InvoicePDFData } from "@/app/components/InvoicePDFDocument";
 import { InvoiceShareMenu } from "@/app/components/InvoiceShareMenu";
+import { RecordPaymentModal } from "@/app/components/RecordPaymentModal";
 import { useAuth } from "@/app/providers/AuthProvider";
 import { queryKeys, useInvoiceDetail, useProfile } from "@/app/lib/queries";
 import { InvoiceStatus } from "@/app/lib/types";
@@ -32,6 +33,7 @@ interface InspectorData {
   discount: number;
   tax: number;
   total: number;
+  paidAmount: number;
   notes: string;
 }
 
@@ -53,6 +55,7 @@ export const InvoiceInspector: React.FC<InvoiceInspectorProps> = ({
     refetch,
   } = useInvoiceDetail(invoiceId);
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
 
   const data = useMemo<InspectorData | null>(() => {
     if (!inv) return null;
@@ -76,6 +79,7 @@ export const InvoiceInspector: React.FC<InvoiceInspectorProps> = ({
       discount: Number(inv.discount) || 0,
       tax: Number(inv.tax) || 0,
       total: Number(inv.total) || 0,
+      paidAmount: Number(inv.paid_amount) || 0,
       notes: inv.notes || "",
     };
   }, [inv]);
@@ -128,10 +132,9 @@ export const InvoiceInspector: React.FC<InvoiceInspectorProps> = ({
   const handleMarkAsPaid = async () => {
     if (!data) return;
     setUpdatingStatus(true);
-    const { error } = await supabase
-      .from("invoices")
-      .update({ status: "paid" })
-      .eq("id", data.id);
+    const { error } = await supabase.rpc("mark_invoice_as_paid", {
+      p_invoice_id: data.id,
+    });
 
     if (error) {
       showToast(error.message || "Could not update invoice status.", "error");
@@ -139,6 +142,9 @@ export const InvoiceInspector: React.FC<InvoiceInspectorProps> = ({
       showToast(`${data.number} marked as paid.`, "success");
       queryClient.invalidateQueries({ queryKey: queryKeys.invoiceDetail(data.id) });
       queryClient.invalidateQueries({ queryKey: queryKeys.invoices(user?.id) });
+      if (inv?.client_id) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.clientDetail(inv.client_id) });
+      }
       onStatusUpdated(data.id, "paid");
     }
     setUpdatingStatus(false);
@@ -188,16 +194,26 @@ export const InvoiceInspector: React.FC<InvoiceInspectorProps> = ({
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           {/* Quick Actions */}
           <div className="flex flex-wrap gap-1.5 pb-3 border-b border-gray-100">
-            {data.status !== "paid" && (
-              <Button
-                variant="primary"
-                size="sm"
-                icon="solar:check-circle-bold"
-                isLoading={updatingStatus}
-                onClick={handleMarkAsPaid}
-              >
-                Mark as Paid
-              </Button>
+            {data.status !== "paid" && data.status !== "cancelled" && (
+              <>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon="solar:check-circle-bold"
+                  isLoading={updatingStatus}
+                  onClick={handleMarkAsPaid}
+                >
+                  Mark as Paid
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  icon="solar:wallet-money-linear"
+                  onClick={() => setIsPaymentModalOpen(true)}
+                >
+                  Record Payment
+                </Button>
+              </>
             )}
             <Link href={`/invoices/edit?id=${data.id}`}>
               <Button variant="secondary" size="sm" icon="solar:pen-2-linear">
@@ -289,6 +305,20 @@ export const InvoiceInspector: React.FC<InvoiceInspectorProps> = ({
               <span className="text-gray-900">Total</span>
               <span className="text-brand-400 tabular-nums">Rp {data.total.toLocaleString("id-ID")}</span>
             </div>
+            {data.paidAmount > 0 && (
+              <>
+                <div className="flex justify-between text-gray-400">
+                  <span>Paid</span>
+                  <span className="text-gray-700 tabular-nums">Rp {data.paidAmount.toLocaleString("id-ID")}</span>
+                </div>
+                <div className="flex justify-between font-semibold">
+                  <span className="text-gray-900">Remaining</span>
+                  <span className="text-amber-400 tabular-nums">
+                    Rp {Math.max(0, data.total - data.paidAmount).toLocaleString("id-ID")}
+                  </span>
+                </div>
+              </>
+            )}
           </div>
 
           {data.notes && (
@@ -298,6 +328,18 @@ export const InvoiceInspector: React.FC<InvoiceInspectorProps> = ({
             </div>
           )}
         </div>
+      )}
+
+      {data && (
+        <RecordPaymentModal
+          isOpen={isPaymentModalOpen}
+          onClose={() => setIsPaymentModalOpen(false)}
+          invoiceId={data.id}
+          invoiceNumber={data.number}
+          clientId={inv?.client_id}
+          total={data.total}
+          paidAmount={data.paidAmount}
+        />
       )}
     </aside>
   );
