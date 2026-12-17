@@ -16,6 +16,7 @@ export interface ClientItem extends SupabaseClient {
 export default function ClientsPage() {
   const [clients, setClients] = useState<ClientItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [activeModal, setActiveModal] = useState<string | null>(null);
   const [filterBy, setFilterBy] = useState<string>("all");
@@ -38,6 +39,7 @@ export default function ClientsPage() {
 
   const fetchClients = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
 
@@ -48,7 +50,8 @@ export default function ClientsPage() {
       .order("created_at", { ascending: false });
 
     if (error) {
-      showToast(error.message || "Gagal mengambil data klien", "error");
+      setLoadError(error.message || "Could not load clients.");
+      showToast(error.message || "Could not load clients.", "error");
     } else if (data) {
       const mapped: ClientItem[] = data.map((c) => ({
         ...c,
@@ -259,19 +262,33 @@ export default function ClientsPage() {
         {loading && (
           <div className="p-8 text-center">
             <div className="inline-block w-6 h-6 border-2 border-brand-600 border-t-transparent rounded-full animate-spin"></div>
-            <p className="text-xs text-gray-400 mt-2">Memuat data clients dari Supabase...</p>
+            <p className="text-xs text-gray-400 mt-2">Loading clients...</p>
+          </div>
+        )}
+
+        {/* Error State */}
+        {!loading && loadError && (
+          <div role="alert" className="p-12 text-center">
+            <div className="w-12 h-12 rounded-full bg-red-50 text-red-400 flex items-center justify-center mx-auto mb-3">
+              <Icon icon="solar:danger-triangle-bold" className="text-2xl" />
+            </div>
+            <h3 className="font-semibold text-gray-800 text-sm">Could not load clients</h3>
+            <p className="text-xs text-gray-400 mt-1 max-w-xs mx-auto">{loadError}</p>
+            <Button variant="secondary" size="sm" className="mt-4" icon="solar:restart-bold" onClick={fetchClients}>
+              Try again
+            </Button>
           </div>
         )}
 
         {/* Empty State */}
-        {!loading && filteredClients.length === 0 && (
+        {!loading && !loadError && filteredClients.length === 0 && (
           <div className="p-12 text-center">
             <div className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-3 text-gray-400">
               <Icon icon="solar:users-group-two-rounded-linear" className="text-2xl" />
             </div>
-            <h3 className="font-semibold text-gray-700 text-sm">Tidak Ada Client</h3>
+            <h3 className="font-semibold text-gray-700 text-sm">No clients found</h3>
             <p className="text-xs text-gray-400 mt-1 max-w-xs mx-auto">
-              {isFiltering ? "Pencarian atau filter tidak menemukan client." : "Belum ada client terdaftar. Klik 'Add Client' untuk menambahkan."}
+              {isFiltering ? "No clients match your search or filter." : "No clients yet. Click Add Client to create your first one."}
             </p>
             {!isFiltering && (
               <Button variant="primary" size="sm" className="mt-4" icon="solar:add-circle-bold" onClick={openAddModal}>
@@ -282,7 +299,7 @@ export default function ClientsPage() {
         )}
 
         {/* Table Content */}
-        {!loading && filteredClients.length > 0 && (
+        {!loading && !loadError && filteredClients.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -316,16 +333,18 @@ export default function ClientsPage() {
                         <Link
                           href={`/clients/detail?id=${client.id}`}
                           title="View Detail"
-                          className="w-8 h-8 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-brand-600 cursor-pointer"
+                          aria-label={`View details for ${client.name}`}
+                          className="w-11 h-11 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-brand-600 cursor-pointer"
                         >
-                          <Icon icon="solar:eye-linear" />
+                          <Icon icon="solar:eye-linear" aria-hidden="true" />
                         </Link>
                         <button
                           onClick={() => openEditModal(client)}
                           title="Edit Client"
-                          className="w-8 h-8 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-brand-600 cursor-pointer"
+                          aria-label={`Edit ${client.name}`}
+                          className="w-11 h-11 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-brand-600 cursor-pointer"
                         >
-                          <Icon icon="solar:pen-2-linear" />
+                          <Icon icon="solar:pen-2-linear" aria-hidden="true" />
                         </button>
                         <button
                           onClick={() => {
@@ -333,9 +352,10 @@ export default function ClientsPage() {
                             setActiveModal("modal-delete");
                           }}
                           title="Delete Client"
-                          className="w-8 h-8 rounded-lg hover:bg-red-50 flex items-center justify-center text-gray-400 hover:text-red-600 cursor-pointer"
+                          aria-label={`Delete ${client.name}`}
+                          className="w-11 h-11 rounded-lg hover:bg-red-50 flex items-center justify-center text-gray-400 hover:text-red-400 cursor-pointer"
                         >
-                          <Icon icon="solar:trash-bin-trash-linear" />
+                          <Icon icon="solar:trash-bin-trash-linear" aria-hidden="true" />
                         </button>
                       </div>
                     </td>

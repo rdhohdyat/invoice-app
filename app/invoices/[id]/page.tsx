@@ -16,6 +16,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
   const [invoiceData, setInvoiceData] = useState<InvoicePDFData | null>(null);
   const [currentStatus, setCurrentStatus] = useState<InvoiceStatus>("draft");
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
 
   const { showToast } = useToast();
@@ -23,17 +24,18 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
 
   const fetchInvoiceDetail = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     const { data: { user } } = await supabase.auth.getUser();
 
     // Fetch user profile info
     let profileInfo = {
-      accountHolder: "Ridho Hidayat",
-      accountNumber: "1234567890",
-      bankName: "Bank BCA",
-      companyEmail: user?.email || "hello@example.com",
-      companyName: "Ridho Hidayat",
-      companyPhone: "+62 812 0000 0000",
-      companySubtitle: "Web Development & Digital Services",
+      accountHolder: "-",
+      accountNumber: "-",
+      bankName: "-",
+      companyEmail: user?.email || "-",
+      companyName: user?.email?.split("@")[0] || "Your Business",
+      companyPhone: "-",
+      companySubtitle: "Freelance Services",
     };
 
     if (user) {
@@ -45,13 +47,13 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
 
       if (profile) {
         profileInfo = {
-          accountHolder: profile.account_holder || profile.full_name || "Ridho Hidayat",
-          accountNumber: profile.account_number || "1234567890",
-          bankName: profile.bank_name || "Bank BCA",
-          companyEmail: profile.email || user.email || "",
-          companyName: profile.company_name || profile.full_name || "Ridho Hidayat",
-          companyPhone: profile.phone || "+62 812 0000 0000",
-          companySubtitle: "Web Development & Digital Services",
+          accountHolder: profile.account_holder || profile.full_name || "-",
+          accountNumber: profile.account_number || "-",
+          bankName: profile.bank_name || "-",
+          companyEmail: profile.email || user.email || "-",
+          companyName: profile.company_name || profile.full_name || "Your Business",
+          companyPhone: profile.phone || "-",
+          companySubtitle: "Freelance Services",
         };
       }
     }
@@ -64,27 +66,8 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       .single();
 
     if (invErr || !inv) {
-      // Fallback dummy for direct demo view if ID not found
-      setInvoiceData({
-        clientAddress: "Jakarta, Indonesia",
-        clientEmail: "john@example.com",
-        clientName: "PT ABC Indonesia",
-        date: "Aug 15, 2026",
-        ...profileInfo,
-        discount: 200000,
-        dueDate: "Aug 30, 2026",
-        items: [
-          { description: "Website Development", price: 3000000, quantity: 1 },
-          { description: "Hosting", price: 500000, quantity: 1 },
-        ],
-        notes: "Thank you for your business.",
-        number: "INV-2026-001",
-        status: "paid",
-        subtotal: 3500000,
-        tax: 330000,
-        total: 3630000,
-      });
-      setCurrentStatus("paid");
+      setInvoiceData(null);
+      setLoadError(invErr?.message || "Invoice not found.");
     } else {
       setCurrentStatus(inv.status as InvoiceStatus);
       const itemsMapped = (inv.invoice_items || []).map((it: { description: string; price: number; quantity: number }) => ({
@@ -170,12 +153,32 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
     return (
       <div className="p-12 text-center">
         <div className="inline-block w-6 h-6 border-2 border-brand-600 border-t-transparent rounded-full animate-spin"></div>
-        <p className="text-xs text-gray-400 mt-2">Memuat detail invoice dari Supabase...</p>
+        <p className="text-xs text-gray-400 mt-2">Loading invoice details...</p>
       </div>
     );
   }
 
-  if (!invoiceData) return null;
+  if (!invoiceData) {
+    return (
+      <div className="bg-surface border border-gray-100 rounded-xl2 p-12 text-center max-w-md mx-auto">
+        <div className="w-12 h-12 rounded-full bg-red-50 text-red-400 flex items-center justify-center mx-auto mb-3">
+          <Icon icon="solar:danger-triangle-bold" className="text-2xl" />
+        </div>
+        <h2 className="font-semibold text-gray-900 text-sm">Invoice not found</h2>
+        <p className="text-xs text-gray-400 mt-1 mb-4">
+          {loadError || "This invoice may have been deleted or you do not have access."}
+        </p>
+        <div className="flex justify-center gap-2">
+          <Link href="/invoices">
+            <Button variant="secondary" size="sm">Back to Invoices</Button>
+          </Link>
+          <Button variant="primary" size="sm" onClick={fetchInvoiceDetail}>
+            Try again
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -191,7 +194,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
           <h1 className="text-xl font-semibold text-gray-900">Invoice {invoiceData.number}</h1>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/invoices/edit">
+          <Link href={`/invoices/edit?id=${invoiceId}`}>
             <Button variant="secondary" size="sm" icon="solar:pen-2-linear">
               Edit
             </Button>

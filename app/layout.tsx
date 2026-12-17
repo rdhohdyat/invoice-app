@@ -1,12 +1,18 @@
 import type { Metadata } from "next";
-import { Fredoka } from "next/font/google";
+import { Plus_Jakarta_Sans, IBM_Plex_Mono } from "next/font/google";
 import { connection } from "next/server";
 import SidebarLayout from "./components/SidebarLayout";
 import { ToastProvider } from "./components/ui/Toast";
 import "./globals.css";
 
-const fredoka = Fredoka({
-  variable: "--font-fredoka",
+const plusJakarta = Plus_Jakarta_Sans({
+  variable: "--font-sans-jakarta",
+  subsets: ["latin"],
+});
+
+const ibmPlexMono = IBM_Plex_Mono({
+  variable: "--font-mono-plex",
+  weight: ["400", "500", "600"],
   subsets: ["latin"],
 });
 
@@ -20,7 +26,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html
       lang="en"
-      className={`${fredoka.variable} h-full antialiased`}
+      className={`${plusJakarta.variable} ${ibmPlexMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col font-sans">
         <ToastProvider>

@@ -59,17 +59,7 @@ function ClientDetailContent() {
     setLoading(true);
 
     if (!clientId) {
-      // Fallback or demo client if no id param present
-      setClient({
-        id: "demo",
-        name: "John Doe",
-        company: "ABC Company",
-        email: "john@example.com",
-        phone: "+62 812 3456 7890",
-        address: "Jakarta, Indonesia",
-        notes: "Primary contact for Web & Mobile UI development projects.",
-        avatar: "J",
-      });
+      setClient(null);
       setInvoices([]);
       setLoading(false);
       return;
@@ -83,7 +73,8 @@ function ClientDetailContent() {
       .single();
 
     if (clientErr || !clientData) {
-      showToast("Client tidak ditemukan.", "error");
+      showToast("Client not found.", "error");
+      setClient(null);
       setLoading(false);
       return;
     }
@@ -180,9 +171,9 @@ function ClientDetailContent() {
       .eq("id", client.id);
 
     if (error) {
-      showToast(error.message || "Gagal memperbarui profil client.", "error");
+      showToast(error.message || "Could not update client profile.", "error");
     } else {
-      showToast(`Profil ${editForm.name} berhasil diperbarui!`, "success");
+      showToast(`${editForm.name} updated.`, "success");
       fetchClientDetails();
     }
     setIsEditModalOpen(false);
@@ -192,17 +183,23 @@ function ClientDetailContent() {
     return (
       <div className="p-12 text-center">
         <div className="inline-block w-6 h-6 border-2 border-brand-600 border-t-transparent rounded-full animate-spin"></div>
-        <p className="text-xs text-gray-400 mt-2">Memuat detail client dari Supabase...</p>
+        <p className="text-xs text-gray-400 mt-2">Loading client details...</p>
       </div>
     );
   }
 
   if (!client) {
     return (
-      <div className="p-12 text-center text-gray-500">
-        Client tidak ditemukan.{" "}
-        <Link href="/clients" className="text-brand-600 underline">
-          Kembali ke Clients
+      <div className="bg-surface border border-gray-100 rounded-xl2 p-12 text-center max-w-md mx-auto">
+        <div className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-3 text-gray-400">
+          <Icon icon="solar:user-cross-linear" className="text-2xl" />
+        </div>
+        <h2 className="font-semibold text-gray-900 text-sm">Client not found</h2>
+        <p className="text-xs text-gray-400 mt-1 mb-4">
+          This client may have been removed or the link is invalid.
+        </p>
+        <Link href="/clients">
+          <Button variant="secondary" size="sm">Back to Clients</Button>
         </Link>
       </div>
     );

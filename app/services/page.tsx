@@ -13,6 +13,7 @@ export interface ServiceItem extends SupabaseService {
 export default function ServicesPage() {
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeModal, setActiveModal] = useState<string | null>(null);
 
   // Form State
@@ -29,6 +30,7 @@ export default function ServicesPage() {
 
   const fetchServices = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
 
@@ -39,7 +41,8 @@ export default function ServicesPage() {
       .order("created_at", { ascending: false });
 
     if (error) {
-      showToast(error.message || "Gagal mengambil data layanan.", "error");
+      setLoadError(error.message || "Could not load services.");
+      showToast(error.message || "Could not load services.", "error");
     } else if (data) {
       const mapped: ServiceItem[] = data.map((s) => ({
         ...s,
@@ -155,14 +158,27 @@ export default function ServicesPage() {
         </div>
       )}
 
-      {!loading && services.length === 0 && (
+      {!loading && loadError && (
+        <div role="alert" className="bg-surface border border-gray-100 rounded-xl2 p-12 text-center shadow-soft">
+          <div className="w-12 h-12 rounded-full bg-red-50 text-red-400 flex items-center justify-center mx-auto mb-3">
+            <Icon icon="solar:danger-triangle-bold" className="text-2xl" />
+          </div>
+          <h3 className="font-semibold text-gray-800 text-sm">Could not load services</h3>
+          <p className="text-xs text-gray-400 mt-1 max-w-xs mx-auto">{loadError}</p>
+          <Button variant="secondary" size="sm" className="mt-4" icon="solar:restart-bold" onClick={fetchServices}>
+            Try again
+          </Button>
+        </div>
+      )}
+
+      {!loading && !loadError && services.length === 0 && (
         <div className="bg-surface border border-gray-100 rounded-xl2 p-12 text-center shadow-soft">
           <div className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-3 text-gray-400">
             <Icon icon="solar:box-bold-duotone" className="text-2xl" />
           </div>
-          <h3 className="font-semibold text-gray-700 text-sm">Belum Ada Layanan</h3>
+          <h3 className="font-semibold text-gray-700 text-sm">No services yet</h3>
           <p className="text-xs text-gray-400 mt-1 max-w-xs mx-auto">
-            Kamu belum menambahkan paket atau daftar jasa. Klik &quot;Add Service&quot; untuk memulai.
+            Add your freelance services or packages to reuse them when creating invoices.
           </p>
           <Button variant="primary" size="sm" className="mt-4" icon="solar:add-circle-bold" onClick={openAddModal}>
             Add Service
@@ -170,7 +186,7 @@ export default function ServicesPage() {
         </div>
       )}
 
-      {!loading && services.length > 0 && (
+      {!loading && !loadError && services.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {services.map((srv) => (
             <div key={srv.id} className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-5">
@@ -187,9 +203,10 @@ export default function ServicesPage() {
                   <button
                     onClick={() => openEditModal(srv)}
                     title="Edit Service"
-                    className="w-8 h-8 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-brand-600 cursor-pointer"
+                    aria-label={`Edit ${srv.name}`}
+                    className="w-11 h-11 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-brand-600 cursor-pointer"
                   >
-                    <Icon icon="solar:pen-2-linear" />
+                    <Icon icon="solar:pen-2-linear" aria-hidden="true" />
                   </button>
                   <button
                     onClick={() => {
@@ -197,9 +214,10 @@ export default function ServicesPage() {
                       setActiveModal("modal-delete");
                     }}
                     title="Delete Service"
-                    className="w-8 h-8 rounded-lg hover:bg-red-50 flex items-center justify-center text-gray-400 hover:text-red-600 cursor-pointer"
+                    aria-label={`Delete ${srv.name}`}
+                    className="w-11 h-11 rounded-lg hover:bg-red-50 flex items-center justify-center text-gray-400 hover:text-red-400 cursor-pointer"
                   >
-                    <Icon icon="solar:trash-bin-trash-linear" />
+                    <Icon icon="solar:trash-bin-trash-linear" aria-hidden="true" />
                   </button>
                 </div>
               </div>

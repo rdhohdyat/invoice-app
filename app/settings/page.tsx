@@ -10,6 +10,7 @@ type SettingsTab = "profile" | "business" | "payment";
 export default function SettingsPage() {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("profile");
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [saving, setSaving] = useState<boolean>(false);
 
   const [form, setForm] = useState({
@@ -27,14 +28,25 @@ export default function SettingsPage() {
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
+    if (!user) {
+      setLoadError("Session expired. Please sign in again.");
+      setLoading(false);
+      return;
+    }
 
-    const { data: profile } = await supabase
+    const { data: profile, error } = await supabase
       .from("profiles")
       .select("*")
       .eq("id", user.id)
-      .single();
+      .maybeSingle();
+
+    if (error) {
+      setLoadError(error.message || "Could not load your profile settings.");
+      setLoading(false);
+      return;
+    }
 
     setForm({
       fullName: profile?.full_name || "",
@@ -105,7 +117,18 @@ export default function SettingsPage() {
       </div>
 
       {loading ? (
-        <div className="p-8 text-center text-xs text-gray-400">Memuat profil dari Supabase...</div>
+        <div className="p-8 text-center text-xs text-gray-400">Loading settings...</div>
+      ) : loadError ? (
+        <div role="alert" className="bg-surface border border-gray-100 rounded-xl2 p-10 text-center max-w-md">
+          <div className="w-12 h-12 rounded-full bg-red-50 text-red-400 flex items-center justify-center mx-auto mb-3">
+            <Icon icon="solar:danger-triangle-bold" className="text-2xl" />
+          </div>
+          <h3 className="font-semibold text-gray-800 text-sm">Could not load settings</h3>
+          <p className="text-xs text-gray-400 mt-1 mb-4">{loadError}</p>
+          <Button variant="secondary" size="sm" icon="solar:restart-bold" onClick={loadProfile}>
+            Try again
+          </Button>
+        </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-5">
           <div className="lg:col-span-1">
