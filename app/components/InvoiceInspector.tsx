@@ -1,10 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@iconify/react";
 import { Button, StatusBadge, useToast } from "@/app/components/ui";
-import { createClient } from "@/utils/supabase/client";
+import { useAuth } from "@/app/providers/AuthProvider";
+import { queryKeys, useInvoiceDetail } from "@/app/lib/queries";
 import { InvoiceStatus } from "@/app/lib/types";
 
 export interface InvoiceInspectorProps {
@@ -36,32 +38,21 @@ export const InvoiceInspector: React.FC<InvoiceInspectorProps> = ({
   onStatusUpdated,
   onDelete,
 }) => {
-  const supabase = createClient();
+  const { user, supabase } = useAuth();
+  const queryClient = useQueryClient();
   const { showToast } = useToast();
 
-  const [data, setData] = useState<InspectorData | null>(null);
-  const [loadState, setLoadState] = useState<"loading" | "error" | "ready">("loading");
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const {
+    data: inv,
+    isLoading,
+    error: queryError,
+    refetch,
+  } = useInvoiceDetail(invoiceId);
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
-  const fetchInvoice = useCallback(async () => {
-    setLoadState("loading");
-    setLoadError(null);
-
-    const { data: inv, error } = await supabase
-      .from("invoices")
-      .select("*, clients(name, company, email), invoice_items(*)")
-      .eq("id", invoiceId)
-      .single();
-
-    if (error || !inv) {
-      setData(null);
-      setLoadError(error?.message || "Could not load invoice details.");
-      setLoadState("error");
-      return;
-    }
-
-    setData({
+  const data = useMemo<InspectorData | null>(() => {
+    if (!inv) return null;
+    return {
       id: inv.id,
       number: inv.number,
       status: inv.status as InvoiceStatus,
@@ -81,13 +72,16 @@ export const InvoiceInspector: React.FC<InvoiceInspectorProps> = ({
       tax: Number(inv.tax) || 0,
       total: Number(inv.total) || 0,
       notes: inv.notes || "",
-    });
-    setLoadState("ready");
-  }, [invoiceId, supabase]);
+    };
+  }, [inv]);
 
-  useEffect(() => {
-    fetchInvoice();
-  }, [fetchInvoice]);
+  const loadState: "loading" | "error" | "ready" =
+    isLoading && !inv ? "loading" : queryError || !inv ? "error" : "ready";
+  const loadError = queryError
+    ? (queryError as Error).message || "Could not load invoice details."
+    : !inv && !isLoading
+      ? "Could not load invoice details."
+      : null;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -111,7 +105,8 @@ export const InvoiceInspector: React.FC<InvoiceInspectorProps> = ({
       showToast(error.message || "Could not update invoice status.", "error");
     } else {
       showToast(`${data.number} marked as paid.`, "success");
-      setData({ ...data, status: "paid" });
+      queryClient.invalidateQueries({ queryKey: queryKeys.invoiceDetail(data.id) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.invoices(user?.id) });
       onStatusUpdated(data.id, "paid");
     }
     setUpdatingStatus(false);
@@ -151,7 +146,7 @@ export const InvoiceInspector: React.FC<InvoiceInspectorProps> = ({
       {loadState === "error" && (
         <div role="alert" className="p-6 text-center">
           <p className="text-xs text-red-400 mb-3">{loadError}</p>
-          <Button variant="secondary" size="sm" onClick={fetchInvoice}>
+          <Button variant="secondary" size="sm" onClick={() => refetch()}>
             Try again
           </Button>
         </div>

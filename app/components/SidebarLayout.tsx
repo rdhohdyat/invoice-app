@@ -4,7 +4,9 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Icon } from "@iconify/react";
-import { createClient } from "@/utils/supabase/client";
+import { useQueryClient } from "@tanstack/react-query";
+import { useAuth } from "@/app/providers/AuthProvider";
+import { useProfile } from "@/app/lib/queries";
 import { Modal } from "@/app/components/ui";
 import { CommandPalette } from "@/app/components/CommandPalette";
 
@@ -54,14 +56,18 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const [displayName, setDisplayName] = useState("");
-  const supabase = createClient();
+  const { user, supabase } = useAuth();
+  const queryClient = useQueryClient();
+  const { data: profile } = useProfile();
 
   const isAuthPage = pathname === "/login" || pathname === "/register";
+  const displayName = isAuthPage
+    ? ""
+    : profile?.full_name?.split(" ")[0] || user?.email?.split("@")[0] || "";
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
-    setDisplayName("");
+    queryClient.clear();
     router.push("/login");
     router.refresh();
   };
@@ -89,28 +95,6 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
       // Ignore storage errors
     }
   }, []);
-
-  // Header shows the signed-in user's own name instead of a hard-coded one.
-  useEffect(() => {
-    if (displayName || isAuthPage) return;
-    let cancelled = false;
-    (async () => {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user || cancelled) return;
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("full_name")
-        .eq("id", user.id)
-        .single();
-      if (cancelled) return;
-      setDisplayName(profile?.full_name?.split(" ")[0] || user.email?.split("@")[0] || "");
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [isAuthPage, displayName, supabase]);
 
   // Escape closes the mobile menu and returns focus to its trigger.
   useEffect(() => {

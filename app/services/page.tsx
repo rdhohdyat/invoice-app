@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@iconify/react";
 import { Button, Input, Modal, ContextMenu, useToast } from "@/app/components/ui";
-import { createClient } from "@/utils/supabase/client";
+import { useAuth } from "@/app/providers/AuthProvider";
+import { queryKeys, useServices } from "@/app/lib/queries";
 import { Service as SupabaseService } from "@/app/lib/types";
 
 export interface ServiceItem extends SupabaseService {
@@ -11,9 +13,15 @@ export interface ServiceItem extends SupabaseService {
 }
 
 export default function ServicesPage() {
-  const [services, setServices] = useState<ServiceItem[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const { user, loading: authLoading, supabase } = useAuth();
+  const {
+    data: rawServices,
+    isLoading: servicesLoading,
+    error: servicesError,
+    refetch: refetchServices,
+  } = useServices();
+
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [sortBy, setSortBy] = useState<string>("newest");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -34,38 +42,17 @@ export default function ServicesPage() {
   const [deletingServiceId, setDeletingServiceId] = useState<string | null>(null);
 
   const { showToast } = useToast();
-  const supabase = createClient();
 
-  const fetchServices = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) return;
+  const loading = authLoading || (servicesLoading && !rawServices);
+  const loadError = servicesError ? (servicesError as Error).message || "Could not load services." : null;
 
-    const { data, error } = await supabase
-      .from("services")
-      .select("*")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      setLoadError(error.message || "Could not load services.");
-      showToast(error.message || "Could not load services.", "error");
-    } else if (data) {
-      const mapped: ServiceItem[] = data.map((s) => ({
-        ...s,
-        icon: "solar:box-bold-duotone",
-      }));
-      setServices(mapped);
-    }
-    setLoading(false);
-  }, [supabase, showToast]);
-
-  useEffect(() => {
-    fetchServices();
-  }, [fetchServices]);
+  const services = useMemo<ServiceItem[]>(() => {
+    if (!rawServices) return [];
+    return rawServices.map((s) => ({
+      ...s,
+      icon: "solar:box-bold-duotone",
+    }));
+  }, [rawServices]);
 
   const openAddModal = () => {
     setEditingService(null);
@@ -90,9 +77,6 @@ export default function ServicesPage() {
     }
 
     const parsedPrice = parseInt(serviceForm.price.replace(/\D/g, "")) || 0;
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
     if (!user) {
       showToast("Session expired. Please sign in again.", "error");
       return;
@@ -112,7 +96,7 @@ export default function ServicesPage() {
         showToast(error.message || "Could not update service.", "error");
       } else {
         showToast(`${serviceForm.title} updated.`, "success");
-        fetchServices();
+        queryClient.invalidateQueries({ queryKey: queryKeys.services(user.id) });
       }
     } else {
       const { error } = await supabase.from("services").insert({
@@ -126,7 +110,7 @@ export default function ServicesPage() {
         showToast(error.message || "Could not add service.", "error");
       } else {
         showToast(`${serviceForm.title} added.`, "success");
-        fetchServices();
+        queryClient.invalidateQueries({ queryKey: queryKeys.services(user.id) });
       }
     }
 
@@ -142,7 +126,7 @@ export default function ServicesPage() {
       } else {
         showToast("Service deleted.", "info");
         if (selectedId === deletingServiceId) setSelectedId(null);
-        fetchServices();
+        queryClient.invalidateQueries({ queryKey: queryKeys.services(user?.id) });
       }
     }
     setActiveModal(null);
@@ -284,7 +268,7 @@ export default function ServicesPage() {
             </div>
             <h3 className="font-semibold text-gray-800 text-sm">Could not load services</h3>
             <p className="text-xs text-gray-400 mt-1 max-w-xs mx-auto">{loadError}</p>
-            <Button variant="secondary" size="sm" className="mt-4" icon="solar:restart-bold" onClick={fetchServices}>
+            <Button variant="secondary" size="sm" className="mt-4" icon="solar:restart-bold" onClick={() => refetchServices()}>
               Try again
             </Button>
           </div>

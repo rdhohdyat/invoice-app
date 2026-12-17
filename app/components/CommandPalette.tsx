@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "@iconify/react";
-import { createClient } from "@/utils/supabase/client";
+import { useAuth } from "@/app/providers/AuthProvider";
 import { StatusBadge } from "@/app/components/ui";
 
 export interface CommandPaletteProps {
@@ -76,7 +76,7 @@ const QUICK_ACTIONS: PaletteItem[] = [
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose }) => {
   const router = useRouter();
-  const supabase = useMemo(() => createClient(), []);
+  const { user, supabase } = useAuth();
   const inputRef = useRef<HTMLInputElement>(null);
 
   const [query, setQuery] = useState("");
@@ -113,9 +113,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
     setIsSearching(true);
     const timer = setTimeout(async () => {
       try {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
         if (!user) return;
 
         const [invRes, cliRes, srvRes] = await Promise.all([
@@ -186,7 +183,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose 
     }, 200);
 
     return () => clearTimeout(timer);
-  }, [isOpen, query, supabase]);
+  }, [isOpen, query, supabase, user]);
 
   const filteredActions = useMemo(() => {
     const q = query.trim().toLowerCase();

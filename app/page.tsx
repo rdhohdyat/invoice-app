@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useMemo } from "react";
 import Link from "next/link";
 import { Icon } from "@iconify/react";
 import { Button, StatusBadge } from "@/app/components/ui";
 import ApexChart from "@/app/components/ApexChart";
 import { ApexOptions } from "apexcharts";
-import { createClient } from "@/utils/supabase/client";
+import { useAuth } from "@/app/providers/AuthProvider";
+import { useInvoices, useProfile } from "@/app/lib/queries";
 import { InvoiceStatus } from "@/app/lib/types";
 
 /*
@@ -50,46 +51,33 @@ function dueLabel(inv: OpenInvoice) {
 }
 
 export default function DashboardPage() {
-  const [userName, setUserName] = useState<string>("");
-  const [totals, setTotals] = useState({ collected: 0, outstanding: 0, pastDue: 0, openCount: 0, invoiceCount: 0 });
-  const [openInvoices, setOpenInvoices] = useState<OpenInvoice[]>([]);
-  const [recentInvoices, setRecentInvoices] = useState<DashboardInvoice[]>([]);
-  const [months, setMonths] = useState<string[]>([]);
-  const [paidByMonth, setPaidByMonth] = useState<number[]>([]);
-  const [openByMonth, setOpenByMonth] = useState<number[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const { user, loading: authLoading } = useAuth();
+  const { data: profile } = useProfile();
+  const {
+    data: invoices,
+    isLoading: invoicesLoading,
+    error: invoicesError,
+    refetch: refetchInvoices,
+  } = useInvoices();
 
-  const supabase = createClient();
+  const loading = authLoading || (invoicesLoading && !invoices);
+  const loadError = invoicesError ? (invoicesError as Error).message || "Could not load invoices." : null;
+  const userName = profile?.full_name
+    ? profile.full_name.split(" ")[0]
+    : user?.email
+      ? user.email.split("@")[0]
+      : "";
 
-  const loadDashboardData = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("full_name")
-      .eq("id", user.id)
-      .single();
-
-    if (profile?.full_name) {
-      setUserName(profile.full_name.split(" ")[0]);
-    } else if (user.email) {
-      setUserName(user.email.split("@")[0]);
-    }
-
-    const { data: invoices, error } = await supabase
-      .from("invoices")
-      .select("*, clients(name, company)")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
-
-    if (error || !invoices) {
-      setLoadError(error?.message || "Could not load invoices.");
-      setLoading(false);
-      return;
+  const { totals, openInvoices, recentInvoices, months, paidByMonth, openByMonth } = useMemo(() => {
+    if (!invoices) {
+      return {
+        totals: { collected: 0, outstanding: 0, pastDue: 0, openCount: 0, invoiceCount: 0 },
+        openInvoices: [] as OpenInvoice[],
+        recentInvoices: [] as DashboardInvoice[],
+        months: [] as string[],
+        paidByMonth: [] as number[],
+        openByMonth: [] as number[],
+      };
     }
 
     const today = todayISO();
@@ -125,10 +113,6 @@ export default function DashboardPage() {
 
     open.sort((a, b) => b.daysPastDue - a.daysPastDue);
 
-    setTotals({ collected, outstanding, pastDue, openCount: open.length, invoiceCount: issued.length });
-    setOpenInvoices(open);
-    setRecentInvoices(mapped.slice(0, 5));
-
     // Issued value per month for the last 6 months, split into paid and open.
     const now = new Date();
     const keys: { month: number; year: number }[] = [];
@@ -148,16 +132,16 @@ export default function DashboardPage() {
       if (inv.status === "paid") paid[idx] += inv.amount;
       else unpaid[idx] += inv.amount;
     });
-    setMonths(labels);
-    setPaidByMonth(paid);
-    setOpenByMonth(unpaid);
 
-    setLoading(false);
-  }, [supabase]);
-
-  useEffect(() => {
-    loadDashboardData();
-  }, [loadDashboardData]);
+    return {
+      totals: { collected, outstanding, pastDue, openCount: open.length, invoiceCount: issued.length },
+      openInvoices: open,
+      recentInvoices: mapped.slice(0, 5),
+      months: labels,
+      paidByMonth: paid,
+      openByMonth: unpaid,
+    };
+  }, [invoices]);
 
   const axisColor = "#9e9e9e";
   const gridColor = "#262626";
@@ -238,7 +222,7 @@ export default function DashboardPage() {
       {loadError && (
         <div role="alert" className="mb-6 flex items-center justify-between gap-3 rounded-xl2 border border-red-900 bg-red-50 px-4 py-3 text-sm text-red-300">
           <span>Could not load your invoices: {loadError}</span>
-          <Button variant="secondary" size="sm" onClick={loadDashboardData}>
+          <Button variant="secondary" size="sm" onClick={() => refetchInvoices()}>
             Try again
           </Button>
         </div>

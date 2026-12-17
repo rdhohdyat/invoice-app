@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@iconify/react";
 import { Button, Input, Modal, ContextMenu, useToast } from "@/app/components/ui";
-import { createClient } from "@/utils/supabase/client";
+import { useAuth } from "@/app/providers/AuthProvider";
+import { queryKeys, useClients } from "@/app/lib/queries";
 import { Client as SupabaseClient } from "@/app/lib/types";
 
 export interface ClientItem extends SupabaseClient {
@@ -16,9 +18,15 @@ export interface ClientItem extends SupabaseClient {
 
 export default function ClientsPage() {
   const router = useRouter();
-  const [clients, setClients] = useState<ClientItem[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const { user, loading: authLoading, supabase } = useAuth();
+  const {
+    data: rawClients,
+    isLoading: clientsLoading,
+    error: clientsError,
+    refetch: refetchClients,
+  } = useClients();
+
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [activeModal, setActiveModal] = useState<string | null>(null);
   const [filterBy, setFilterBy] = useState<string>("all");
@@ -43,38 +51,19 @@ export default function ClientsPage() {
   const [deletingClientId, setDeletingClientId] = useState<string | null>(null);
 
   const { showToast } = useToast();
-  const supabase = createClient();
 
-  const fetchClients = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
+  const loading = authLoading || (clientsLoading && !rawClients);
+  const loadError = clientsError ? (clientsError as Error).message || "Could not load clients." : null;
 
-    const { data, error } = await supabase
-      .from("clients")
-      .select("*")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      setLoadError(error.message || "Could not load clients.");
-      showToast(error.message || "Could not load clients.", "error");
-    } else if (data) {
-      const mapped: ClientItem[] = data.map((c) => ({
-        ...c,
-        invoicesCount: 0,
-        totalRevenue: 0,
-        avatar: (c.name || "C").charAt(0).toUpperCase(),
-      }));
-      setClients(mapped);
-    }
-    setLoading(false);
-  }, [supabase, showToast]);
-
-  useEffect(() => {
-    fetchClients();
-  }, [fetchClients]);
+  const clients = useMemo<ClientItem[]>(() => {
+    if (!rawClients) return [];
+    return rawClients.map((c) => ({
+      ...c,
+      invoicesCount: 0,
+      totalRevenue: 0,
+      avatar: (c.name || "C").charAt(0).toUpperCase(),
+    }));
+  }, [rawClients]);
 
   const openAddModal = () => {
     setEditingClient(null);
@@ -101,7 +90,6 @@ export default function ClientsPage() {
       return;
     }
 
-    const { data: { user } } = await supabase.auth.getUser();
     if (!user) {
       showToast("Sesi telah berakhir, silakan login kembali.", "error");
       return;
@@ -125,7 +113,9 @@ export default function ClientsPage() {
         showToast(error.message || "Gagal memperbarui klien.", "error");
       } else {
         showToast(`Client ${clientForm.name} berhasil diperbarui!`, "success");
-        fetchClients();
+        queryClient.invalidateQueries({ queryKey: queryKeys.clients(user.id) });
+        queryClient.invalidateQueries({ queryKey: queryKeys.clientDetail(editingClient.id) });
+        queryClient.invalidateQueries({ queryKey: queryKeys.invoices(user.id) });
       }
     } else {
       // Add mode in Supabase
@@ -143,7 +133,7 @@ export default function ClientsPage() {
         showToast(error.message || "Gagal menambahkan klien.", "error");
       } else {
         showToast(`Client ${clientForm.name} berhasil ditambahkan!`, "success");
-        fetchClients();
+        queryClient.invalidateQueries({ queryKey: queryKeys.clients(user.id) });
       }
     }
 
@@ -158,7 +148,9 @@ export default function ClientsPage() {
         showToast(error.message || "Gagal menghapus klien.", "error");
       } else {
         showToast("Client berhasil dihapus", "info");
-        fetchClients();
+        queryClient.invalidateQueries({ queryKey: queryKeys.clients(user?.id) });
+        queryClient.removeQueries({ queryKey: queryKeys.clientDetail(deletingClientId) });
+        queryClient.invalidateQueries({ queryKey: queryKeys.invoices(user?.id) });
       }
     }
     setActiveModal(null);
@@ -322,7 +314,7 @@ export default function ClientsPage() {
             </div>
             <h3 className="font-semibold text-gray-800 text-sm">Could not load clients</h3>
             <p className="text-xs text-gray-400 mt-1 max-w-xs mx-auto">{loadError}</p>
-            <Button variant="secondary" size="sm" className="mt-4" icon="solar:restart-bold" onClick={fetchClients}>
+            <Button variant="secondary" size="sm" className="mt-4" icon="solar:restart-bold" onClick={() => refetchClients()}>
               Try again
             </Button>
           </div>

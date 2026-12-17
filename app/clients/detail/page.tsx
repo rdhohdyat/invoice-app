@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, Suspense } from "react";
+import React, { useState, useEffect, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@iconify/react";
 import { Button, StatusBadge, Input, Modal, useToast } from "@/app/components/ui";
-import { createClient } from "@/utils/supabase/client";
+import { useAuth } from "@/app/providers/AuthProvider";
+import { queryKeys, useClientDetail } from "@/app/lib/queries";
 import { InvoiceStatus } from "@/app/lib/types";
 
 export interface ClientDetailData {
@@ -32,16 +34,11 @@ function ClientDetailContent() {
   const searchParams = useSearchParams();
   const clientId = searchParams.get("id");
 
-  const [client, setClient] = useState<ClientDetailData | null>(null);
-  const [invoices, setInvoices] = useState<ClientInvoice[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const queryClient = useQueryClient();
+  const { user, loading: authLoading, supabase } = useAuth();
+  const { data: detailResult, isLoading: detailLoading, error: detailError } = useClientDetail(clientId);
 
-  const [stats, setStats] = useState({
-    totalInvoicesCount: 0,
-    totalPaid: 0,
-    outstanding: 0,
-  });
+  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
 
   // Form State for editing
   const [editForm, setEditForm] = useState({
@@ -54,31 +51,23 @@ function ClientDetailContent() {
   });
 
   const { showToast } = useToast();
-  const supabase = createClient();
 
-  const fetchClientDetails = useCallback(async () => {
-    setLoading(true);
-
+  useEffect(() => {
     if (!clientId) {
       router.replace("/clients");
-      return;
     }
+  }, [clientId, router]);
 
-    // 1. Fetch Client Profile from Supabase
-    const { data: clientData, error: clientErr } = await supabase
-      .from("clients")
-      .select("*")
-      .eq("id", clientId)
-      .single();
-
-    if (clientErr || !clientData) {
+  useEffect(() => {
+    if (detailError || (clientId && !detailLoading && detailResult && !detailResult.client)) {
       showToast("Client not found.", "error");
-      setClient(null);
-      setLoading(false);
-      return;
     }
+  }, [detailError, clientId, detailLoading, detailResult, showToast]);
 
-    setClient({
+  const client = useMemo<ClientDetailData | null>(() => {
+    const clientData = detailResult?.client;
+    if (!clientData) return null;
+    return {
       id: clientData.id,
       name: clientData.name,
       company: clientData.company || "-",
@@ -87,8 +76,12 @@ function ClientDetailContent() {
       address: clientData.address || "-",
       notes: clientData.notes || "",
       avatar: (clientData.name || "C").charAt(0).toUpperCase(),
-    });
+    };
+  }, [detailResult]);
 
+  useEffect(() => {
+    const clientData = detailResult?.client;
+    if (!clientData) return;
     setEditForm({
       name: clientData.name,
       company: clientData.company || "",
@@ -97,48 +90,40 @@ function ClientDetailContent() {
       address: clientData.address || "",
       notes: clientData.notes || "",
     });
+  }, [detailResult]);
 
-    // 2. Fetch Invoices for this Client from Supabase
-    const { data: invData } = await supabase
-      .from("invoices")
-      .select("*")
-      .eq("client_id", clientId)
-      .order("created_at", { ascending: false });
+  const { invoices, stats } = useMemo(() => {
+    const invData = detailResult?.invoices ?? [];
+    let paidSum = 0;
+    let outSum = 0;
 
-    if (invData) {
-      let paidSum = 0;
-      let outSum = 0;
+    const mapped: ClientInvoice[] = invData.map((inv) => {
+      const amt = Number(inv.total) || 0;
+      if (inv.status === "paid") {
+        paidSum += amt;
+      } else if (inv.status === "unpaid" || inv.status === "sent" || inv.status === "overdue") {
+        outSum += amt;
+      }
+      return {
+        id: inv.id,
+        number: inv.number,
+        date: inv.date,
+        amount: amt,
+        status: inv.status as InvoiceStatus,
+      };
+    });
 
-      const mapped: ClientInvoice[] = invData.map((inv) => {
-        const amt = Number(inv.total) || 0;
-        if (inv.status === "paid") {
-          paidSum += amt;
-        } else if (inv.status === "unpaid" || inv.status === "sent" || inv.status === "overdue") {
-          outSum += amt;
-        }
-        return {
-          id: inv.id,
-          number: inv.number,
-          date: inv.date,
-          amount: amt,
-          status: inv.status as InvoiceStatus,
-        };
-      });
-
-      setInvoices(mapped);
-      setStats({
+    return {
+      invoices: mapped,
+      stats: {
         totalInvoicesCount: mapped.length,
         totalPaid: paidSum,
         outstanding: outSum,
-      });
-    }
+      },
+    };
+  }, [detailResult]);
 
-    setLoading(false);
-  }, [clientId, router, supabase, showToast]);
-
-  useEffect(() => {
-    fetchClientDetails();
-  }, [fetchClientDetails]);
+  const loading = !clientId || authLoading || (detailLoading && !detailResult);
 
   const handleOpenEditModal = () => {
     if (client) {
@@ -173,7 +158,9 @@ function ClientDetailContent() {
       showToast(error.message || "Could not update client profile.", "error");
     } else {
       showToast(`${editForm.name} updated.`, "success");
-      fetchClientDetails();
+      queryClient.invalidateQueries({ queryKey: queryKeys.clientDetail(client.id) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.clients(user?.id) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.invoices(user?.id) });
     }
     setIsEditModalOpen(false);
   };

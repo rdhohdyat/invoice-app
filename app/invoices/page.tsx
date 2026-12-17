@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@iconify/react";
 import { Button, StatusBadge, Input, Modal, ContextMenu, useToast } from "@/app/components/ui";
 import { InvoiceInspector } from "@/app/components/InvoiceInspector";
-import { createClient } from "@/utils/supabase/client";
+import { useAuth } from "@/app/providers/AuthProvider";
+import { queryKeys, useInvoices } from "@/app/lib/queries";
 import { InvoiceStatus } from "@/app/lib/types";
 
 export interface InvoiceDisplayItem {
@@ -23,9 +25,15 @@ type SortField = "date" | "dueDate" | "amount" | "number" | "status";
 
 export default function InvoicesPage() {
   const router = useRouter();
-  const [invoices, setInvoices] = useState<InvoiceDisplayItem[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<boolean>(false);
+  const queryClient = useQueryClient();
+  const { user, loading: authLoading, supabase } = useAuth();
+  const {
+    data: rawInvoices,
+    isLoading: invoicesLoading,
+    error: invoicesError,
+    refetch: refetchInvoices,
+  } = useInvoices();
+
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [filterStatus, setFilterStatus] = useState<string>("All");
   const [sortField, setSortField] = useState<SortField>("date");
@@ -41,43 +49,22 @@ export default function InvoicesPage() {
   const [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null);
 
   const { showToast } = useToast();
-  const supabase = createClient();
 
-  const fetchInvoices = useCallback(async () => {
-    setLoading(true);
-    setError(false);
+  const loading = authLoading || (invoicesLoading && !rawInvoices);
+  const error = Boolean(invoicesError);
 
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
-
-    const { data, error: fetchErr } = await supabase
-      .from("invoices")
-      .select("*, clients(name, company)")
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
-
-    if (fetchErr) {
-      console.error(fetchErr);
-      setError(true);
-      showToast("Gagal mengambil data invoice.", "error");
-    } else if (data) {
-      const mapped: InvoiceDisplayItem[] = data.map((inv) => ({
-        id: inv.id,
-        number: inv.number,
-        clientName: inv.clients?.name || inv.clients?.company || "Unspecified Client",
-        date: inv.date,
-        dueDate: inv.due_date,
-        amount: Number(inv.total) || 0,
-        status: inv.status as InvoiceStatus,
-      }));
-      setInvoices(mapped);
-    }
-    setLoading(false);
-  }, [supabase, showToast]);
-
-  useEffect(() => {
-    fetchInvoices();
-  }, [fetchInvoices]);
+  const invoices = useMemo<InvoiceDisplayItem[]>(() => {
+    if (!rawInvoices) return [];
+    return rawInvoices.map((inv) => ({
+      id: inv.id,
+      number: inv.number,
+      clientName: inv.clients?.name || inv.clients?.company || "Unspecified Client",
+      date: inv.date,
+      dueDate: inv.due_date,
+      amount: Number(inv.total) || 0,
+      status: inv.status as InvoiceStatus,
+    }));
+  }, [rawInvoices]);
 
   const handleDeleteInvoice = async () => {
     if (selectedInvoiceId) {
@@ -92,7 +79,8 @@ export default function InvoicesPage() {
         showToast("Invoice berhasil dihapus.", "info");
         if (selectedId === selectedInvoiceId) setSelectedId(null);
         if (inspectorId === selectedInvoiceId) setInspectorId(null);
-        fetchInvoices();
+        queryClient.invalidateQueries({ queryKey: queryKeys.invoices(user?.id) });
+        queryClient.removeQueries({ queryKey: queryKeys.invoiceDetail(selectedInvoiceId) });
       }
     }
     setActiveModal(null);
@@ -109,9 +97,8 @@ export default function InvoicesPage() {
       showToast(updErr.message || "Could not update invoice status.", "error");
     } else {
       showToast(`${inv.number} marked as paid.`, "success");
-      setInvoices((prev) =>
-        prev.map((item) => (item.id === inv.id ? { ...item, status: "paid" } : item))
-      );
+      queryClient.invalidateQueries({ queryKey: queryKeys.invoices(user?.id) });
+      queryClient.invalidateQueries({ queryKey: queryKeys.invoiceDetail(inv.id) });
     }
   };
 
@@ -250,7 +237,7 @@ export default function InvoicesPage() {
             <p className="text-xs text-gray-400 mt-1 max-w-xs mx-auto">
               Terjadi kesalahan saat menghubungkan ke database Supabase.
             </p>
-            <Button variant="secondary" size="sm" className="mt-4" icon="solar:restart-bold" onClick={fetchInvoices}>
+            <Button variant="secondary" size="sm" className="mt-4" icon="solar:restart-bold" onClick={() => refetchInvoices()}>
               Coba Lagi
             </Button>
           </div>
@@ -399,10 +386,8 @@ export default function InvoicesPage() {
               <InvoiceInspector
                 invoiceId={inspectorId}
                 onClose={() => setInspectorId(null)}
-                onStatusUpdated={(id, status) => {
-                  setInvoices((prev) =>
-                    prev.map((item) => (item.id === id ? { ...item, status } : item))
-                  );
+                onStatusUpdated={() => {
+                  queryClient.invalidateQueries({ queryKey: queryKeys.invoices(user?.id) });
                 }}
                 onDelete={(id) => {
                   setSelectedInvoiceId(id);
