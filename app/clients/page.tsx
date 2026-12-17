@@ -18,6 +18,8 @@ export default function ClientsPage() {
   const [loading, setLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [activeModal, setActiveModal] = useState<string | null>(null);
+  const [filterBy, setFilterBy] = useState<string>("all");
+  const [sortBy, setSortBy] = useState<string>("newest");
 
   // Form State for Add / Edit
   const [clientForm, setClientForm] = useState({
@@ -152,12 +154,41 @@ export default function ClientsPage() {
     setDeletingClientId(null);
   };
 
-  const filteredClients = clients.filter(
-    (c) =>
-      c.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (c.company && c.company.toLowerCase().includes(searchQuery.toLowerCase())) ||
-      (c.email && c.email.toLowerCase().includes(searchQuery.toLowerCase()))
-  );
+  // Data lama kadang menyimpan "-" sebagai pengganti nilai kosong.
+  const hasValue = (v?: string | null) => !!v && v.trim() !== "" && v.trim() !== "-";
+  const query = searchQuery.toLowerCase();
+  const filteredClients = clients
+    .filter(
+      (c) =>
+        c.name.toLowerCase().includes(query) ||
+        (c.company && c.company.toLowerCase().includes(query)) ||
+        (c.email && c.email.toLowerCase().includes(query))
+    )
+    .filter((c) => {
+      switch (filterBy) {
+        case "has-email":
+          return hasValue(c.email);
+        case "has-phone":
+          return hasValue(c.phone);
+        case "no-contact":
+          return !hasValue(c.email) && !hasValue(c.phone);
+        default:
+          return true;
+      }
+    })
+    .sort((a, b) => {
+      switch (sortBy) {
+        case "oldest":
+          return a.created_at.localeCompare(b.created_at);
+        case "name-asc":
+          return a.name.localeCompare(b.name, "id");
+        case "name-desc":
+          return b.name.localeCompare(a.name, "id");
+        default:
+          return b.created_at.localeCompare(a.created_at);
+      }
+    });
+  const isFiltering = !!searchQuery || filterBy !== "all";
 
   return (
     <div>
@@ -191,12 +222,36 @@ export default function ClientsPage() {
           </div>
 
           <div className="flex items-center gap-2 w-full sm:w-auto">
-            <button className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 text-xs font-medium text-gray-600 hover:bg-gray-50 cursor-pointer">
-              <Icon icon="solar:filter-linear" /> Filter
-            </button>
-            <button className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 text-xs font-medium text-gray-600 hover:bg-gray-50 cursor-pointer">
-              <Icon icon="solar:sort-vertical-linear" /> Sort
-            </button>
+            <label className="relative flex items-center">
+              <Icon icon="solar:filter-linear" className="absolute left-3 text-gray-500 pointer-events-none" />
+              <select
+                aria-label="Filter clients"
+                value={filterBy}
+                onChange={(e) => setFilterBy(e.target.value)}
+                className={`appearance-none pl-8 pr-3 py-2 rounded-xl border text-xs font-medium hover:bg-gray-50 cursor-pointer bg-white focus:outline-none focus:ring-2 focus:ring-brand-200 ${
+                  filterBy !== "all" ? "border-brand-300 text-brand-700" : "border-gray-200 text-gray-600"
+                }`}
+              >
+                <option value="all">Filter: Semua</option>
+                <option value="has-email">Punya email</option>
+                <option value="has-phone">Punya telepon</option>
+                <option value="no-contact">Tanpa kontak</option>
+              </select>
+            </label>
+            <label className="relative flex items-center">
+              <Icon icon="solar:sort-vertical-linear" className="absolute left-3 text-gray-500 pointer-events-none" />
+              <select
+                aria-label="Sort clients"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="appearance-none pl-8 pr-3 py-2 rounded-xl border border-gray-200 text-xs font-medium text-gray-600 hover:bg-gray-50 cursor-pointer bg-white focus:outline-none focus:ring-2 focus:ring-brand-200"
+              >
+                <option value="newest">Terbaru</option>
+                <option value="oldest">Terlama</option>
+                <option value="name-asc">Nama A–Z</option>
+                <option value="name-desc">Nama Z–A</option>
+              </select>
+            </label>
           </div>
         </div>
 
@@ -216,9 +271,9 @@ export default function ClientsPage() {
             </div>
             <h3 className="font-semibold text-gray-700 text-sm">Tidak Ada Client</h3>
             <p className="text-xs text-gray-400 mt-1 max-w-xs mx-auto">
-              {searchQuery ? "Pencarian tidak menemukan client." : "Belum ada client terdaftar. Klik 'Add Client' untuk menambahkan."}
+              {isFiltering ? "Pencarian atau filter tidak menemukan client." : "Belum ada client terdaftar. Klik 'Add Client' untuk menambahkan."}
             </p>
-            {!searchQuery && (
+            {!isFiltering && (
               <Button variant="primary" size="sm" className="mt-4" icon="solar:add-circle-bold" onClick={openAddModal}>
                 Add Client
               </Button>

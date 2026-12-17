@@ -333,6 +333,9 @@ export default function DashboardPage() {
             </div>
           </div>
           <ApexChart
+            // ApexCharts tidak memperbarui formatter label tengah saat options berubah,
+            // jadi chart di-mount ulang ketika total revenue berubah.
+            key={stats.totalRevenue}
             options={paymentStatusChartOptions}
             series={chartSeriesData.every((v) => v === 0) ? [100, 0, 0] : chartSeriesData}
             type="donut"

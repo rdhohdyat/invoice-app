@@ -14,7 +14,6 @@ const pageTitles: Record<string, string> = {
   "/clients/detail": "Client Details",
   "/dashboard": "Dashboard",
   "/invoices": "Invoices",
-  "/invoices/1": "Invoice Detail",
   "/invoices/create": "Create Invoice",
   "/invoices/edit": "Edit Invoice",
   "/services": "Services",
@@ -150,7 +149,9 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
     return <>{children}</>;
   }
 
-  const currentTitle = pageTitles[pathname] || "Dashboard";
+  const currentTitle =
+    pageTitles[pathname] ||
+    (pathname.startsWith("/invoices/") ? "Invoice Detail" : "Dashboard");
 
   return (
     <div className="flex flex-col md:flex-row min-h-screen bg-gray-50 dark:bg-slate-900 text-gray-800 dark:text-slate-100 antialiased">
