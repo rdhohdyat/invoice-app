@@ -2,10 +2,16 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { Icon } from "@iconify/react";
-import { Button, useToast } from "@/app/components/ui";
+import { Button, Input, useToast } from "@/app/components/ui";
 import { createClient } from "@/utils/supabase/client";
 
 type SettingsTab = "profile" | "business" | "payment";
+
+const TABS: { id: SettingsTab; label: string; icon: string; desc: string }[] = [
+  { id: "profile", label: "Profile", icon: "solar:user-bold-duotone", desc: "Personal details and contact info" },
+  { id: "business", label: "Business", icon: "solar:buildings-2-bold-duotone", desc: "Studio or company name shown on invoices" },
+  { id: "payment", label: "Payment", icon: "solar:card-bold-duotone", desc: "Default bank account for incoming payments" },
+];
 
 export default function SettingsPage() {
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("profile");
@@ -29,7 +35,9 @@ export default function SettingsPage() {
   const loadProfile = useCallback(async () => {
     setLoading(true);
     setLoadError(null);
-    const { data: { user } } = await supabase.auth.getUser();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
     if (!user) {
       setLoadError("Session expired. Please sign in again.");
       setLoading(false);
@@ -64,11 +72,13 @@ export default function SettingsPage() {
     loadProfile();
   }, [loadProfile]);
 
-  const handleSaveProfile = async () => {
+  const handleSaveProfile = useCallback(async () => {
     setSaving(true);
-    const { data: { user } } = await supabase.auth.getUser();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
     if (!user) {
-      showToast("Sesi telah berakhir, silakan login kembali.", "error");
+      showToast("Session expired. Please sign in again.", "error");
       setSaving(false);
       return;
     }
@@ -84,40 +94,44 @@ export default function SettingsPage() {
       account_holder: form.accountHolder,
     };
 
-    // Check if profile exists
-    const { data: existing } = await supabase
-      .from("profiles")
-      .select("id")
-      .eq("id", user.id)
-      .maybeSingle();
-
-    let error;
-    if (existing) {
-      const res = await supabase.from("profiles").update(payload).eq("id", user.id);
-      error = res.error;
-    } else {
-      const res = await supabase.from("profiles").insert(payload);
-      error = res.error;
-    }
+    const { error } = await supabase.from("profiles").upsert(payload, { onConflict: "id" });
 
     if (error) {
       console.error(error);
-      showToast(error.message || "Gagal menyimpan perubahan profil.", "error");
+      showToast(error.message || "Could not save settings.", "error");
     } else {
-      showToast("Pengaturan berhasil disimpan!", "success");
+      showToast("Settings saved.", "success");
     }
     setSaving(false);
-  };
+  }, [form, supabase, showToast]);
+
+  // Support Ctrl+S / Cmd+S to save settings quickly
+  useEffect(() => {
+    if (loading || loadError) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+        e.preventDefault();
+        if (!saving) handleSaveProfile();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [loading, loadError, saving, handleSaveProfile]);
+
+  const activeTabMeta = TABS.find((t) => t.id === settingsTab)!;
 
   return (
-    <div>
-      <div className="mb-6">
+    <div className="max-w-4xl">
+      <div className="mb-5">
         <h1 className="text-xl font-semibold text-gray-900">Settings</h1>
-        <p className="text-sm text-gray-400 mt-0.5">Manage your account and business preferences.</p>
+        <p className="text-sm text-gray-400 mt-0.5">Manage your account, business, and payment defaults.</p>
       </div>
 
       {loading ? (
-        <div className="p-8 text-center text-xs text-gray-400">Loading settings...</div>
+        <div className="bg-surface border border-gray-100 rounded-xl2 p-8 text-center">
+          <div className="inline-block w-5 h-5 border-2 border-brand-500 border-t-transparent rounded-full animate-spin" />
+          <p className="text-xs text-gray-400 mt-2">Loading settings...</p>
+        </div>
       ) : loadError ? (
         <div role="alert" className="bg-surface border border-gray-100 rounded-xl2 p-10 text-center max-w-md">
           <div className="w-12 h-12 rounded-full bg-red-50 text-red-400 flex items-center justify-center mx-auto mb-3">
@@ -130,143 +144,147 @@ export default function SettingsPage() {
           </Button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-4 gap-5">
-          <div className="lg:col-span-1">
-            <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-2 flex lg:flex-col gap-1 overflow-x-auto">
-              <button
-                onClick={() => setSettingsTab("profile")}
-                className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium text-left shrink-0 cursor-pointer ${
-                  settingsTab === "profile" ? "bg-brand-50 text-brand-600" : "text-gray-500 hover:bg-gray-50"
-                }`}
-              >
-                <Icon icon="solar:user-bold-duotone" /> Profile
-              </button>
-              <button
-                onClick={() => setSettingsTab("business")}
-                className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium text-left shrink-0 cursor-pointer ${
-                  settingsTab === "business" ? "bg-brand-50 text-brand-600" : "text-gray-500 hover:bg-gray-50"
-                }`}
-              >
-                <Icon icon="solar:buildings-2-bold-duotone" /> Business
-              </button>
-              <button
-                onClick={() => setSettingsTab("payment")}
-                className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium text-left shrink-0 cursor-pointer ${
-                  settingsTab === "payment" ? "bg-brand-50 text-brand-600" : "text-gray-500 hover:bg-gray-50"
-                }`}
-              >
-                <Icon icon="solar:card-bold-duotone" /> Payment
-              </button>
-            </div>
+        <div className="bg-surface border border-gray-100 rounded-xl2 overflow-hidden flex flex-col lg:flex-row">
+          {/* Left Settings Rail */}
+          <div
+            role="tablist"
+            aria-label="Settings sections"
+            className="lg:w-52 shrink-0 border-b lg:border-b-0 lg:border-r border-gray-100 p-2 flex lg:flex-col gap-1 overflow-x-auto select-none"
+          >
+            {TABS.map((tab) => {
+              const active = settingsTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSettingsTab(tab.id)}
+                  className={`relative flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] text-left shrink-0 transition-colors cursor-pointer ${
+                    active
+                      ? "bg-brand-50 text-brand-300 font-semibold"
+                      : "text-gray-600 font-medium hover:bg-gray-50 hover:text-gray-900"
+                  }`}
+                >
+                  {active && (
+                    <span
+                      aria-hidden
+                      className="hidden lg:block absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-brand-500"
+                    />
+                  )}
+                  <Icon icon={tab.icon} className="text-base shrink-0" aria-hidden="true" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
 
-          <div className="lg:col-span-3">
-            {settingsTab === "profile" && (
-              <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-6">
-                <h3 className="font-semibold text-gray-900 mb-5">Profile</h3>
-                <div className="flex items-center gap-4 mb-6">
-                  <div className="w-16 h-16 rounded-full bg-brand-100 flex items-center justify-center text-brand-700 font-semibold text-xl">
-                    {(form.fullName || "F").charAt(0).toUpperCase()}
+          {/* Right Content Pane */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSaveProfile();
+            }}
+            className="flex-1 min-w-0 flex flex-col"
+          >
+            <div className="p-5 md:p-6 flex-1 space-y-5">
+              <div className="border-b border-gray-100 pb-3">
+                <h2 className="text-sm font-semibold text-gray-900">{activeTabMeta.label}</h2>
+                <p className="text-xs text-gray-400 mt-0.5">{activeTabMeta.desc}</p>
+              </div>
+
+              {settingsTab === "profile" && (
+                <div className="space-y-5">
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-12 h-12 rounded-full bg-brand-100 flex items-center justify-center text-brand-300 font-semibold text-base shrink-0">
+                      {(form.fullName || form.email || "?").charAt(0).toUpperCase()}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-gray-900 truncate">
+                        {form.fullName || "Your Name"}
+                      </p>
+                      <p className="text-xs text-gray-400 truncate">{form.email}</p>
+                    </div>
                   </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium text-gray-500 mb-1.5">Full Name</label>
-                    <input
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <Input
+                      label="Full Name"
                       type="text"
+                      placeholder="Your Name"
                       value={form.fullName}
                       onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-                      className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
                     />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-500 mb-1.5">Email</label>
-                    <input
+                    <Input
+                      label="Email"
                       type="email"
                       value={form.email}
-                      readOnly
-                      className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm bg-gray-50 text-gray-500"
+                      disabled
                     />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-500 mb-1.5">Phone</label>
-                    <input
+                    <Input
+                      label="Phone"
                       type="text"
+                      placeholder="+62 812 0000 0000"
                       value={form.phone}
                       onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                      placeholder="+62 812 0000 0000"
-                      className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
                     />
                   </div>
                 </div>
-                <Button variant="primary" className="mt-6" isLoading={saving} onClick={handleSaveProfile}>
-                  Save Changes
-                </Button>
-              </div>
-            )}
+              )}
 
-            {settingsTab === "business" && (
-              <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-6">
-                <h3 className="font-semibold text-gray-900 mb-5">Business</h3>
+              {settingsTab === "business" && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-gray-500 mb-1.5">Business / Studio Name</label>
-                    <input
+                    <Input
+                      label="Business / Studio Name"
                       type="text"
+                      placeholder="Your Business Name"
                       value={form.companyName}
                       onChange={(e) => setForm({ ...form, companyName: e.target.value })}
-                      placeholder="e.g. Ridho Software Studio"
-                      className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
                     />
                   </div>
                 </div>
-                <Button variant="primary" className="mt-6" isLoading={saving} onClick={handleSaveProfile}>
-                  Save Changes
-                </Button>
-              </div>
-            )}
+              )}
 
-            {settingsTab === "payment" && (
-              <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-6">
-                <h3 className="font-semibold text-gray-900 mb-5">Payment & Bank Details</h3>
+              {settingsTab === "payment" && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-medium text-gray-500 mb-1.5">Bank Name</label>
-                    <input
-                      type="text"
-                      value={form.bankName}
-                      onChange={(e) => setForm({ ...form, bankName: e.target.value })}
-                      placeholder="e.g. Bank BCA"
-                      className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-gray-500 mb-1.5">Account Number</label>
-                    <input
-                      type="text"
-                      value={form.accountNumber}
-                      onChange={(e) => setForm({ ...form, accountNumber: e.target.value })}
-                      placeholder="e.g. 1234567890"
-                      className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
-                    />
-                  </div>
+                  <Input
+                    label="Bank Name"
+                    type="text"
+                    placeholder="e.g. Bank BCA"
+                    value={form.bankName}
+                    onChange={(e) => setForm({ ...form, bankName: e.target.value })}
+                  />
+                  <Input
+                    label="Account Number"
+                    type="text"
+                    placeholder="e.g. 1234567890"
+                    value={form.accountNumber}
+                    onChange={(e) => setForm({ ...form, accountNumber: e.target.value })}
+                  />
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-gray-500 mb-1.5">Account Holder Name</label>
-                    <input
+                    <Input
+                      label="Account Holder Name"
                       type="text"
+                      placeholder="Account holder name"
                       value={form.accountHolder}
                       onChange={(e) => setForm({ ...form, accountHolder: e.target.value })}
-                      placeholder="e.g. Ridho Hidayat"
-                      className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
                     />
                   </div>
                 </div>
-                <Button variant="primary" className="mt-6" isLoading={saving} onClick={handleSaveProfile}>
-                  Save Changes
-                </Button>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
+
+            {/* Footer Action Strip */}
+            <div className="flex items-center justify-between gap-3 px-5 md:px-6 py-3 border-t border-gray-100 bg-gray-50/40">
+              <span className="hidden sm:inline text-[11px] text-gray-400 select-none">
+                Press <kbd className="rounded border border-gray-200 bg-surface px-1 py-0.5 font-mono text-[10px]">Ctrl+S</kbd> to save
+              </span>
+              <Button type="submit" variant="primary" isLoading={saving} className="ml-auto">
+                Save Changes
+              </Button>
+            </div>
+          </form>
         </div>
       )}
     </div>

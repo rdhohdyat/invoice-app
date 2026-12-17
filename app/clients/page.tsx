@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Icon } from "@iconify/react";
-import { Button, Input, Modal, useToast } from "@/app/components/ui";
+import { Button, Input, Modal, ContextMenu, useToast } from "@/app/components/ui";
 import { createClient } from "@/utils/supabase/client";
 import { Client as SupabaseClient } from "@/app/lib/types";
 
@@ -14,6 +15,7 @@ export interface ClientItem extends SupabaseClient {
 }
 
 export default function ClientsPage() {
+  const router = useRouter();
   const [clients, setClients] = useState<ClientItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -21,6 +23,12 @@ export default function ClientsPage() {
   const [activeModal, setActiveModal] = useState<string | null>(null);
   const [filterBy, setFilterBy] = useState<string>("all");
   const [sortBy, setSortBy] = useState<string>("newest");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    client: ClientItem;
+  } | null>(null);
 
   // Form State for Add / Edit
   const [clientForm, setClientForm] = useState({
@@ -193,6 +201,46 @@ export default function ClientsPage() {
     });
   const isFiltering = !!searchQuery || filterBy !== "all";
 
+  useEffect(() => {
+    if (loading || loadError || filteredClients.length === 0) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (activeModal || contextMenu) return;
+      const target = e.target as HTMLElement | null;
+      const isEditing =
+        !!target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (isEditing) return;
+
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        const idx = filteredClients.findIndex((c) => c.id === selectedId);
+        const nextIdx = idx < 0 ? 0 : Math.min(idx + 1, filteredClients.length - 1);
+        setSelectedId(filteredClients[nextIdx].id);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        const idx = filteredClients.findIndex((c) => c.id === selectedId);
+        const prevIdx = idx <= 0 ? 0 : idx - 1;
+        setSelectedId(filteredClients[prevIdx].id);
+      } else if (e.key === "Enter" && selectedId) {
+        const activeTag = document.activeElement?.tagName;
+        if (activeTag === "A" || activeTag === "BUTTON") return;
+        e.preventDefault();
+        router.push(`/clients/detail?id=${selectedId}`);
+      } else if ((e.key === "Delete" || e.key === "Backspace") && selectedId) {
+        e.preventDefault();
+        setDeletingClientId(selectedId);
+        setActiveModal("modal-delete");
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [loading, loadError, filteredClients, selectedId, activeModal, contextMenu, router]);
+
   return (
     <div>
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-6">
@@ -220,7 +268,7 @@ export default function ClientsPage() {
               placeholder="Search clients..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 rounded-xl bg-gray-50 border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200 placeholder:text-gray-300"
+              className="w-full pl-9 pr-3 py-2 rounded-lg bg-gray-50 border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200 placeholder:text-gray-300"
             />
           </div>
 
@@ -231,7 +279,7 @@ export default function ClientsPage() {
                 aria-label="Filter clients"
                 value={filterBy}
                 onChange={(e) => setFilterBy(e.target.value)}
-                className={`appearance-none pl-8 pr-3 py-2 rounded-xl border text-xs font-medium hover:bg-gray-50 cursor-pointer bg-surface focus:outline-none focus:ring-2 focus:ring-brand-200 ${
+                className={`appearance-none pl-8 pr-3 py-2 rounded-lg border text-xs font-medium hover:bg-gray-50 cursor-pointer bg-surface focus:outline-none focus:ring-2 focus:ring-brand-200 ${
                   filterBy !== "all" ? "border-brand-300 text-brand-700" : "border-gray-200 text-gray-600"
                 }`}
               >
@@ -247,7 +295,7 @@ export default function ClientsPage() {
                 aria-label="Sort clients"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
-                className="appearance-none pl-8 pr-3 py-2 rounded-xl border border-gray-200 text-xs font-medium text-gray-600 hover:bg-gray-50 cursor-pointer bg-surface focus:outline-none focus:ring-2 focus:ring-brand-200"
+                className="appearance-none pl-8 pr-3 py-2 rounded-lg border border-gray-200 text-xs font-medium text-gray-600 hover:bg-gray-50 cursor-pointer bg-surface focus:outline-none focus:ring-2 focus:ring-brand-200"
               >
                 <option value="newest">Terbaru</option>
                 <option value="oldest">Terlama</option>
@@ -308,12 +356,26 @@ export default function ClientsPage() {
                   <th className="font-medium px-4 py-2.5">Email</th>
                   <th className="font-medium px-4 py-2.5">Phone</th>
                   <th className="font-medium px-4 py-2.5">Address</th>
-                  <th className="font-medium px-4 py-2.5 text-right">Action</th>
+                  <th className="font-medium px-3 py-2.5 w-12 text-right">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50">
                 {filteredClients.map((client) => (
-                  <tr key={client.id} className="hover:bg-gray-50/60 transition">
+                  <tr
+                    key={client.id}
+                    onClick={() => setSelectedId(client.id)}
+                    onDoubleClick={() => router.push(`/clients/detail?id=${client.id}`)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setSelectedId(client.id);
+                      setContextMenu({ x: e.clientX, y: e.clientY, client });
+                    }}
+                    className={`group transition cursor-pointer ${
+                      selectedId === client.id ? "bg-brand-50/60" : "hover:bg-gray-50/60"
+                    }`}
+                  >
                     <td className="px-4 py-3 md:py-2">
                       <div className="flex items-center gap-2.5">
                         <div className="w-8 h-8 rounded-full bg-brand-100 text-brand-700 flex items-center justify-center font-semibold text-xs shrink-0">
@@ -325,39 +387,28 @@ export default function ClientsPage() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 md:py-2 text-gray-600">{client.email || "-"}</td>
-                    <td className="px-4 py-3 md:py-2 text-gray-600">{client.phone || "-"}</td>
+                    <td className="px-4 py-3 md:py-2 text-gray-600 whitespace-nowrap">{client.email || "-"}</td>
+                    <td className="px-4 py-3 md:py-2 text-gray-600 whitespace-nowrap">{client.phone || "-"}</td>
                     <td className="px-4 py-3 md:py-2 text-gray-600">{client.address || "-"}</td>
-                    <td className="px-4 py-3 md:py-2 text-right">
-                      <div className="flex items-center justify-end gap-1">
-                        <Link
-                          href={`/clients/detail?id=${client.id}`}
-                          title="View Detail"
-                          aria-label={`View details for ${client.name}`}
-                          className="w-11 h-11 md:w-8 md:h-8 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-brand-600 cursor-pointer"
-                        >
-                          <Icon icon="solar:eye-linear" aria-hidden="true" />
-                        </Link>
-                        <button
-                          onClick={() => openEditModal(client)}
-                          title="Edit Client"
-                          aria-label={`Edit ${client.name}`}
-                          className="w-11 h-11 md:w-8 md:h-8 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-400 hover:text-brand-600 cursor-pointer"
-                        >
-                          <Icon icon="solar:pen-2-linear" aria-hidden="true" />
-                        </button>
-                        <button
-                          onClick={() => {
-                            setDeletingClientId(client.id);
-                            setActiveModal("modal-delete");
-                          }}
-                          title="Delete Client"
-                          aria-label={`Delete ${client.name}`}
-                          className="w-11 h-11 md:w-8 md:h-8 rounded-lg hover:bg-red-50 flex items-center justify-center text-gray-400 hover:text-red-400 cursor-pointer"
-                        >
-                          <Icon icon="solar:trash-bin-trash-linear" aria-hidden="true" />
-                        </button>
-                      </div>
+                    <td className="px-3 py-3 md:py-2 text-right">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          setSelectedId(client.id);
+                          setContextMenu({
+                            x: rect.left - 150,
+                            y: rect.bottom + 4,
+                            client,
+                          });
+                        }}
+                        title="More actions"
+                        aria-label={`Actions for ${client.name}`}
+                        className="w-11 h-11 md:w-7 md:h-7 rounded-md hover:bg-gray-100 inline-flex items-center justify-center text-gray-400 hover:text-gray-900 transition-opacity cursor-pointer md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+                      >
+                        <Icon icon="solar:menu-dots-bold" className="text-base" aria-hidden="true" />
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -413,7 +464,7 @@ export default function ClientsPage() {
               placeholder="Tambahkan catatan khusus mengenai klien ini..."
               value={clientForm.notes}
               onChange={(e) => setClientForm({ ...clientForm, notes: e.target.value })}
-              className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200 placeholder:text-gray-300"
+              className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200 placeholder:text-gray-300"
             ></textarea>
           </div>
         </div>
@@ -451,6 +502,43 @@ export default function ClientsPage() {
           </div>
         </div>
       </Modal>
+
+      <ContextMenu
+        x={contextMenu?.x ?? 0}
+        y={contextMenu?.y ?? 0}
+        isOpen={!!contextMenu}
+        onClose={() => setContextMenu(null)}
+        items={
+          contextMenu
+            ? [
+                {
+                  label: "View Detail",
+                  icon: "solar:eye-linear",
+                  onClick: () => router.push(`/clients/detail?id=${contextMenu.client.id}`),
+                },
+                {
+                  label: "Edit Client",
+                  icon: "solar:pen-2-linear",
+                  onClick: () => openEditModal(contextMenu.client),
+                },
+                {
+                  label: "Create Invoice",
+                  icon: "solar:add-circle-bold",
+                  onClick: () => router.push("/invoices/create"),
+                },
+                {
+                  label: "Delete Client",
+                  icon: "solar:trash-bin-trash-linear",
+                  danger: true,
+                  onClick: () => {
+                    setDeletingClientId(contextMenu.client.id);
+                    setActiveModal("modal-delete");
+                  },
+                },
+              ]
+            : []
+        }
+      />
     </div>
   );
 }

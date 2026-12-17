@@ -192,25 +192,21 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
           href="/"
           title="FIM Dashboard"
           className={`flex items-center mb-6 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
-            sidebarCollapsed ? "justify-center px-0" : "px-2"
+            sidebarCollapsed ? "justify-center px-0" : "gap-2.5 px-2.5"
           }`}
         >
-          {sidebarCollapsed ? (
-            <img
-              src="/fim-icon.png"
-              alt="FIM"
-              width={28}
-              height={28}
-              className="w-7 h-7 object-contain"
-            />
-          ) : (
-            <img
-              src="/fim-logo-dark.png"
-              alt="FIM - Freelancer Invoice Manager"
-              width={96}
-              height={32}
-              className="h-8 w-auto object-contain"
-            />
+          <img
+            src="/fim-icon.png"
+            alt="FIM"
+            width={28}
+            height={28}
+            className="w-7 h-7 object-contain shrink-0"
+          />
+          {!sidebarCollapsed && (
+            <div className="leading-tight">
+              <p className="font-bold text-sm tracking-tight text-gray-900">FIM</p>
+              <p className="text-[11px] text-gray-400">Invoice Manager</p>
+            </div>
           )}
         </Link>
 
@@ -326,15 +322,6 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
           </button>
 
           <div className="flex items-center gap-2">
-            {pathname !== "/invoices/create" && (
-              <Link
-                href="/invoices/create"
-                className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-brand-500 text-neutral-950 text-xs font-semibold hover:bg-brand-400 transition-colors"
-              >
-                <Icon icon="solar:add-circle-bold" className="text-sm" aria-hidden="true" />
-                <span>New Invoice</span>
-              </Link>
-            )}
             <Link
               href="/settings"
               aria-label={`Account settings for ${displayName || "your account"}`}

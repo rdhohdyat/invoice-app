@@ -57,17 +57,18 @@ export default function RegisterPage() {
   return (
     <section className="min-h-screen flex items-center justify-center px-4 py-10 bg-background">
       <div className="w-full max-w-sm">
-        <div className="flex flex-col items-center mb-8">
+        <div className="flex items-center gap-3 mb-7">
           <img
-            src="/fim-logo-dark.png"
-            alt="FIM - Freelancer Invoice Manager"
-            width={144}
-            height={48}
-            className="h-12 w-auto object-contain mb-2"
+            src="/fim-icon.png"
+            alt="FIM"
+            width={36}
+            height={36}
+            className="w-9 h-9 object-contain shrink-0"
           />
-          <p className="text-xs font-medium text-gray-400 tracking-wide">
-            Freelancer Invoice Manager
-          </p>
+          <div className="leading-tight">
+            <p className="font-bold text-base tracking-tight text-gray-900">FIM</p>
+            <p className="text-xs text-gray-400">Freelancer Invoice Manager</p>
+          </div>
         </div>
 
         <div className="bg-surface border border-gray-100 rounded-xl2 shadow-card p-7">

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Icon } from "@iconify/react";
 import { Button, Input, Select, useToast } from "@/app/components/ui";
+import { InvoicePreviewCard } from "@/app/components/InvoicePreviewCard";
+import { InvoicePDFData } from "@/app/components/InvoicePDFDocument";
 import { createClient } from "@/utils/supabase/client";
 import { Client, InvoiceStatus } from "@/app/lib/types";
 
@@ -39,6 +41,12 @@ function EditInvoiceContent() {
   const [items, setItems] = useState<InvoiceLineItem[]>([]);
   const [discount, setDiscount] = useState<number>(0);
   const [taxRate, setTaxRate] = useState<number>(10);
+  const [businessProfile, setBusinessProfile] = useState({
+    companyName: "",
+    companyEmail: "",
+    companyPhone: "",
+  });
+  const [mobileTab, setMobileTab] = useState<"form" | "preview">("form");
 
   const { showToast } = useToast();
   const supabase = createClient();
@@ -48,14 +56,21 @@ function EditInvoiceContent() {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
 
-    // Fetch Client list for dropdown
-    const { data: clientList } = await supabase
-      .from("clients")
-      .select("*")
-      .eq("user_id", user.id)
-      .order("name");
+    const [{ data: clientList }, { data: profile }] = await Promise.all([
+      supabase.from("clients").select("*").eq("user_id", user.id).order("name"),
+      supabase
+        .from("profiles")
+        .select("full_name, company_name, email, phone")
+        .eq("id", user.id)
+        .maybeSingle(),
+    ]);
 
     if (clientList) setClients(clientList);
+    setBusinessProfile({
+      companyName: profile?.company_name || profile?.full_name || "",
+      companyEmail: profile?.email || user.email || "",
+      companyPhone: profile?.phone || "",
+    });
 
     // Find invoice to edit (by id query param or latest invoice)
     let query = supabase.from("invoices").select("*, invoice_items(*)").eq("user_id", user.id);
@@ -145,6 +160,29 @@ function EditInvoiceContent() {
   const taxAmount = Math.round(((subtotal - discount) * taxRate) / 100);
   const total = Math.max(0, subtotal - discount + taxAmount);
 
+  const selectedClient = clients.find((c) => c.id === selectedClientId);
+  const previewData: InvoicePDFData = {
+    number: invoiceNumber,
+    status,
+    date: invoiceDate,
+    dueDate,
+    companyName: businessProfile.companyName,
+    companyEmail: businessProfile.companyEmail,
+    companyPhone: businessProfile.companyPhone,
+    clientName: selectedClient?.name || "Unspecified Client",
+    clientEmail: selectedClient?.email || "-",
+    clientAddress: selectedClient?.address || "-",
+    items: items.map(({ description, quantity, price }) => ({ description, quantity, price })),
+    subtotal,
+    discount,
+    tax: taxAmount,
+    total,
+    bankName,
+    accountNumber,
+    accountHolder,
+    notes,
+  };
+
   const handleUpdateInvoice = async () => {
     if (!invoiceId) return;
     if (!selectedClientId) {
@@ -202,10 +240,11 @@ function EditInvoiceContent() {
         </div>
         <div className="flex gap-2.5">
           <Link href="/invoices">
-            <Button variant="secondary">Cancel</Button>
+            <Button variant="secondary" size="sm">Cancel</Button>
           </Link>
           <Button
             variant="primary"
+            size="sm"
             icon="solar:disk-bold"
             isLoading={updating}
             onClick={handleUpdateInvoice}
@@ -215,8 +254,30 @@ function EditInvoiceContent() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 space-y-5">
+      {/* Mobile / Tablet Form vs Preview Toggle */}
+      <div className="flex xl:hidden gap-1.5 mb-4 p-1 rounded-lg bg-surface border border-gray-100 w-fit">
+        <button
+          type="button"
+          onClick={() => setMobileTab("form")}
+          className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer transition ${
+            mobileTab === "form" ? "bg-brand-50 text-brand-300" : "text-gray-400 hover:text-gray-700"
+          }`}
+        >
+          Form
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileTab("preview")}
+          className={`px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer transition ${
+            mobileTab === "preview" ? "bg-brand-50 text-brand-300" : "text-gray-400 hover:text-gray-700"
+          }`}
+        >
+          Preview
+        </button>
+      </div>
+
+      <div className="xl:grid xl:grid-cols-12 xl:gap-6 items-start">
+        <div className={`xl:col-span-6 space-y-5 ${mobileTab === "preview" ? "hidden xl:block" : ""}`}>
           {/* Invoice Info */}
           <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-5">
             <h3 className="font-semibold text-gray-900 text-sm mb-4">Invoice Information</h3>
@@ -227,7 +288,7 @@ function EditInvoiceContent() {
                 <select
                   value={selectedClientId}
                   onChange={(e) => setSelectedClientId(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
+                  className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
                 >
                   <option value="">-- Select Client --</option>
                   {clients.map((c) => (
@@ -338,7 +399,7 @@ function EditInvoiceContent() {
                   value={bankName}
                   onChange={(e) => setBankName(e.target.value)}
                   placeholder="e.g. Bank BCA"
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
+                  className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
                 />
               </div>
               <div>
@@ -348,7 +409,7 @@ function EditInvoiceContent() {
                   value={accountNumber}
                   onChange={(e) => setAccountNumber(e.target.value)}
                   placeholder="e.g. 1234567890"
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
+                  className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
                 />
               </div>
               <div>
@@ -358,7 +419,7 @@ function EditInvoiceContent() {
                   value={accountHolder}
                   onChange={(e) => setAccountHolder(e.target.value)}
                   placeholder="e.g. Ridho Hidayat"
-                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
+                  className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
                 />
               </div>
             </div>
@@ -370,13 +431,11 @@ function EditInvoiceContent() {
               rows={3}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200 placeholder:text-gray-300"
+              className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200 placeholder:text-gray-300"
             ></textarea>
           </div>
-        </div>
 
-        {/* Summary */}
-        <div className="space-y-5">
+          {/* Summary */}
           <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-5">
             <h3 className="font-semibold text-gray-900 text-sm mb-4">Summary</h3>
             <div className="space-y-3 text-sm">
@@ -414,13 +473,20 @@ function EditInvoiceContent() {
 
             <Button
               variant="primary"
-              className="w-full mt-6"
+              size="sm"
+              className="w-full mt-5"
               isLoading={updating}
               onClick={handleUpdateInvoice}
             >
               Update Invoice
             </Button>
           </div>
+        </div>
+
+        {/* Live Preview Column */}
+        <div className={`xl:col-span-6 xl:sticky xl:top-4 mt-5 xl:mt-0 ${mobileTab === "form" ? "hidden xl:block" : ""}`}>
+          <p className="text-[11px] font-medium text-gray-400 mb-2 select-none">Live Preview</p>
+          <InvoicePreviewCard data={previewData} compact />
         </div>
       </div>
     </div>

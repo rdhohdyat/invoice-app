@@ -68,7 +68,7 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
             <div
               key={t.id}
               role={t.type === "error" ? "alert" : "status"}
-              className={`pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-gray-200 bg-surface text-gray-800 shadow-card ${
+              className={`pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 rounded-lg border border-gray-200 bg-surface text-gray-800 shadow-card ${
                 t.isExiting ? "animate-toast-out" : "animate-toast-in"
               }`}
             >

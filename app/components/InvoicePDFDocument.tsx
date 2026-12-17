@@ -48,13 +48,13 @@ const styles = StyleSheet.create({
     marginBottom: 28,
   },
   headerBrandContainer: {
-    flexDirection: "row",
-    alignItems: "center",
+    flexDirection: "column",
+    alignItems: "flex-start",
   },
   headerLogo: {
-    width: 42,
-    height: 42,
-    marginRight: 10,
+    width: 86,
+    height: 28,
+    marginBottom: 6,
     objectFit: "contain",
   },
   brandTitle: {
@@ -202,9 +202,8 @@ export const InvoicePDFDocument: React.FC<{ data: InvoicePDFData }> = ({ data })
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerBrandContainer}>
-          <Image src="/logo.png" style={styles.headerLogo} />
+          <Image src="/logo-light.png" style={styles.headerLogo} />
           <View>
-            <Text style={styles.brandTitle}>{data.companyName}</Text>
             {data.companyEmail ? <Text style={styles.companyText}>{data.companyEmail}</Text> : null}
             {data.companyPhone ? <Text style={styles.companyText}>{data.companyPhone}</Text> : null}
           </View>
