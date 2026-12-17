@@ -1,96 +1,75 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * Design tokens
+ * -------------
+ * Palette: one brand green (the accent, used for the primary action and the
+ * current nav item), a neutral gray ramp, and status colors that only mark
+ * invoice state (paid / unpaid / overdue). No gradients, no glow.
+ *
+ * Dark mode works by swapping token values under `.dark`, not by overriding
+ * utility classes. Pages keep writing `bg-surface`, `text-gray-900`,
+ * `border-gray-100` and the values flip with the theme.
+ *
+ * Elevation: cards sit flat on the canvas with a hairline border. Only
+ * floating layers (modal, dropdown, toast) carry `shadow-card`.
+ */
+
 :root {
-  --background: #f9fafb;
+  --background: #f6f7f9;
   --foreground: #1f2937;
-  --brand-50: #ECFDF5;
-  --brand-100: #D1FAE5;
-  --brand-200: #A7F3D0;
-  --brand-300: #6EE7B7;
-  --brand-400: #34D399;
-  --brand-500: #10B981;
+  --surface: #ffffff;
+
+  --brand-50: #ecfdf5;
+  --brand-100: #d1fae5;
+  --brand-200: #a7f3d0;
+  --brand-300: #6ee7b7;
+  --brand-400: #34d399;
+  --brand-500: #10b981;
   --brand-600: #059669;
   --brand-700: #047857;
-  --brand-800: #065F46;
-  --brand-900: #064E3B;
-  --card-bg: #ffffff;
-  --card-border: #f3f4f6;
+  --brand-800: #065f46;
+  --brand-900: #064e3b;
+
+  /* Secondary text was gray-400 (#9ca3af, 2.5:1 on white). Darkened so
+     muted labels still meet WCAG AA 4.5:1. */
+  --color-gray-400: #6b7280;
+  --color-gray-500: #5b6472;
 }
 
 .dark {
+  color-scheme: dark;
   --background: #0f172a;
   --foreground: #e2e8f0;
-  --card-bg: #1e293b;
-  --card-border: #334155;
+  --surface: #162033;
+
+  /* Neutral ramp inverted for dark surfaces. Contrast of the muted text
+     steps (400/500) on --surface stays above 4.5:1. */
+  --color-gray-50: #1b263a;
+  --color-gray-100: #233048;
+  --color-gray-200: #2e3c56;
+  --color-gray-300: #4b5a73;
+  --color-gray-400: #9aa8bc;
+  --color-gray-500: #aab6c7;
+  --color-gray-600: #c7d1de;
+  --color-gray-700: #dbe2eb;
+  --color-gray-800: #edf1f6;
+  --color-gray-900: #f8fafc;
+
+  /* Pale tints become dark tints so badges and icon chips do not glare. */
+  --brand-50: #0f2a24;
+  --brand-100: #123a30;
+  --color-emerald-50: #0f2a24;
+  --color-amber-50: #2e2410;
+  --color-red-50: #331a1d;
+  --color-blue-50: #172846;
 }
-
-/* Global utility classes override for dark mode cards */
-.dark .bg-white {
-  background-color: var(--card-bg) !important;
-}
-
-.dark .border-gray-100 {
-  border-color: var(--card-border) !important;
-}
-
-.dark .text-gray-900 {
-  color: #f8fafc !important;
-}
-
-.dark .text-gray-800 {
-  color: #f1f5f9 !important;
-}
-
-.dark .bg-gray-50 {
-  background-color: #1e293b !important;
-}
-
-.dark .border-gray-200 {
-  border-color: #334155 !important;
-}
-
-.dark .hover\:bg-gray-50:hover {
-  background-color: #334155 !important;
-}
-
-.dark .placeholder\:text-gray-300::placeholder {
-  color: #475569 !important;
-}
-
-.dark input {
-  color: #f1f5f9 !important;
-}
-
-.dark .text-gray-600 {
-  color: #cbd5e1 !important;
-}
-
-.dark .text-gray-500 {
-  color: #94a3b8 !important;
-}
-
-.dark .text-gray-400 {
-  color: #64748b !important;
-}
-
-
-.dark table thead tr.border-b {
-  border-color: var(--card-border) !important;
-}
-
-.dark table tbody.divide-y > tr {
-  border-color: var(--card-border) !important;
-}
-
-.dark .divide-y > * + * {
-  border-color: var(--card-border) !important;
-}
-
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
   --font-sans: var(--font-fredoka), var(--font-geist-sans), sans-serif;
 
   --color-brand-50: var(--brand-50);
@@ -104,39 +83,49 @@
   --color-brand-800: var(--brand-800);
   --color-brand-900: var(--brand-900);
 
-  --shadow-soft: 0 1px 2px 0 rgba(30, 60, 45, 0.04), 0 2px 8px -2px rgba(30, 60, 45, 0.06);
-  --shadow-card: 0 2px 6px -2px rgba(30, 60, 45, 0.08), 0 8px 24px -8px rgba(30, 60, 45, 0.10);
-  --radius-xl2: 1.25rem;
+  /* Flat by default: kept as a token so existing `shadow-soft` usages
+     collapse to no elevation instead of every card floating. */
+  --shadow-soft: 0 0 #0000;
+  --shadow-card: 0 4px 12px -4px rgb(15 23 42 / 0.10), 0 12px 32px -12px rgb(15 23 42 / 0.18);
+  --radius-xl2: 1rem;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-fredoka), system-ui, sans-serif;
-  transition: background-color 0.3s ease, color 0.3s ease;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* Money and dates line up in tables and summaries. */
+.tabular-nums,
+table td {
+  font-variant-numeric: tabular-nums;
 }
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-thumb { background: #A7F3D0; border-radius: 999px; }
-.dark ::-webkit-scrollbar-thumb { background: #047857; }
+::-webkit-scrollbar-thumb { background: var(--color-gray-200); border-radius: 999px; }
 
 .status-badge {
   display: inline-flex;
   align-items: center;
   gap: .3rem;
-  font-size: .72rem;
+  font-size: .75rem;
   font-weight: 600;
-  padding: .28rem .6rem;
-  border-radius: 999px;
-  letter-spacing: .02em;
+  padding: .2rem .55rem;
+  border-radius: .5rem;
+  white-space: nowrap;
 }
 
 .devbar-btn.active {
-  background: #ECFDF5;
-  color: #059669;
+  background: var(--brand-50);
+  color: var(--brand-600);
 }
 
-/* Transitions and Animations for Modal & Toast */
+/*
+ * Motion: short fades and a small rise for layers that appear on top
+ * (modal, toast). No overshoot, nothing loops. Respects reduced motion.
+ */
 @keyframes fadeIn {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -145,68 +134,25 @@ body {
   from { opacity: 1; }
   to { opacity: 0; }
 }
-@keyframes slideUpScaleIn {
-  from {
-    opacity: 0;
-    transform: scale(0.95) translateY(15px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
+@keyframes riseIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
-@keyframes slideDownScaleOut {
-  from {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-  to {
-    opacity: 0;
-    transform: scale(0.95) translateY(15px);
-  }
+@keyframes sinkOut {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(8px); }
 }
 
-.animate-fade-in {
-  animation: fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-.animate-fade-out {
-  animation: fadeOut 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-.animate-modal-in {
-  animation: slideUpScaleIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-}
-.animate-modal-out {
-  animation: slideDownScaleOut 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
+.animate-fade-in { animation: fadeIn 0.18s ease-out forwards; }
+.animate-fade-out { animation: fadeOut 0.18s ease-in forwards; }
+.animate-modal-in { animation: riseIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-modal-out { animation: sinkOut 0.18s ease-in forwards; }
+.animate-toast-in { animation: riseIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.animate-toast-out { animation: fadeOut 0.2s ease-in forwards; }
 
-/* Toast animations */
-@keyframes toastSlideIn {
-  0% {
-    opacity: 0;
-    transform: translateY(-20px) scale(0.9);
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
-  70% {
-    transform: translateY(4px) scale(1.02);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-@keyframes toastSlideOut {
-  from {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-  to {
-    opacity: 0;
-    transform: scale(0.9) translateY(-20px);
-  }
-}
-
-.animate-toast-in {
-  animation: toastSlideIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-}
-.animate-toast-out {
-  animation: toastSlideOut 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }

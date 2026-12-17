@@ -217,7 +217,7 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
       </div>
 
       {/* On-screen Preview Card */}
-      <div className="bg-white border border-gray-100 rounded-xl2 shadow-card p-6 sm:p-10 max-w-3xl mx-auto print:shadow-none print:border-none print:p-0">
+      <div className="bg-surface border border-gray-100 rounded-xl2 shadow-card p-6 sm:p-10 max-w-3xl mx-auto print:shadow-none print:border-none print:p-0">
         <div className="flex flex-col sm:flex-row sm:justify-between gap-6 mb-10">
           <div>
             <div className="flex items-center gap-3 mb-3">

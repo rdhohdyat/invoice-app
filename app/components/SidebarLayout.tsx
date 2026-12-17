@@ -29,6 +29,21 @@ const NAV_MENUS = [
   { label: "Settings", href: "/settings", icon: "solar:settings-bold-duotone", desc: "Pengaturan akun" },
 ];
 
+// Sidebar destinations, grouped by what the user is doing. Invoices come
+// first in the work group because billing is the product's main job.
+const NAV_GROUPS = [
+  { label: "Overview", items: [{ label: "Dashboard", href: "/", icon: "solar:widget-5-bold-duotone" }] },
+  {
+    label: "Billing",
+    items: [
+      { label: "Invoices", href: "/invoices", icon: "solar:bill-list-bold-duotone" },
+      { label: "Clients", href: "/clients", icon: "solar:users-group-rounded-bold-duotone" },
+      { label: "Services", href: "/services", icon: "solar:box-bold-duotone" },
+    ],
+  },
+  { label: "Account", items: [{ label: "Settings", href: "/settings", icon: "solar:settings-bold-duotone" }] },
+];
+
 export default function SidebarLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -47,13 +62,49 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
   }>({ invoices: [], clients: [], services: [], menus: [] });
 
   const searchContainerRef = useRef<HTMLDivElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const [displayName, setDisplayName] = useState("");
   const supabase = createClient();
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
+    setDisplayName("");
     router.push("/login");
     router.refresh();
   };
+
+  // Header shows the signed-in user's own name instead of a hard-coded one.
+  useEffect(() => {
+    if (displayName || pathname === "/login" || pathname === "/register") return;
+    let cancelled = false;
+    (async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user || cancelled) return;
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("id", user.id)
+        .single();
+      if (cancelled) return;
+      setDisplayName(profile?.full_name?.split(" ")[0] || user.email?.split("@")[0] || "");
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname, displayName, supabase]);
+
+  // Escape closes the mobile menu and returns focus to its trigger.
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMobileMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [mobileMenuOpen]);
 
   // Click outside and key listeners
   useEffect(() => {
@@ -153,97 +204,83 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
     pageTitles[pathname] ||
     (pathname.startsWith("/invoices/") ? "Invoice Detail" : "Dashboard");
 
+  const isActive = (href: string) =>
+    href === "/" ? pathname === "/" || pathname === "/dashboard" : pathname.startsWith(href);
+
   return (
-    <div className="flex flex-col md:flex-row min-h-screen bg-gray-50 dark:bg-slate-900 text-gray-800 dark:text-slate-100 antialiased">
+    <div className="flex flex-col md:flex-row min-h-screen bg-background text-gray-800 antialiased">
       {/* Sidebar Desktop */}
-      <aside className="hidden md:flex md:flex-col w-60 shrink-0 bg-white dark:bg-slate-800 border-r border-gray-100 dark:border-slate-700 min-h-screen py-5 px-4 sticky top-0 h-screen overflow-y-auto">
-        <div className="flex items-center gap-2.5 px-2 mb-8">
+      <aside className="hidden md:flex md:flex-col w-60 shrink-0 bg-surface border-r border-gray-100 min-h-screen py-5 px-3 sticky top-0 h-screen overflow-y-auto">
+        <Link href="/" className="flex items-center gap-2.5 px-3 mb-8 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
           <div className="w-9 h-9 rounded-xl bg-brand-600 flex items-center justify-center">
-            <Icon icon="solar:bill-list-bold" className="text-white text-lg" />
+            <Icon icon="solar:bill-list-bold" className="text-white text-lg" aria-hidden />
           </div>
           <div className="leading-tight">
-            <p className="font-semibold text-sm text-gray-900 dark:text-slate-100">Freelancer</p>
-            <p className="text-[11px] text-gray-400 dark:text-slate-400 -mt-0.5">Invoice Manager</p>
+            <p className="font-semibold text-sm text-gray-900">Freelancer</p>
+            <p className="text-xs text-gray-500">Invoice Manager</p>
           </div>
-        </div>
+        </Link>
 
-        <nav className="flex-1 space-y-1">
-          <p className="px-3 text-[10px] font-semibold text-gray-300 dark:text-slate-500 uppercase tracking-wider mb-1.5">Main</p>
-          <Link
-            href="/"
-            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition ${pathname === "/" || pathname === "/dashboard"
-              ? "bg-brand-50 dark:bg-brand-900/30 text-brand-600"
-              : "text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-700/50"
-              }`}
-          >
-            <Icon icon="solar:widget-5-bold-duotone" className="text-lg" /> Dashboard
-          </Link>
-
-          <p className="px-3 text-[10px] font-semibold text-gray-300 dark:text-slate-500 uppercase tracking-wider mb-1.5 mt-4">
-            Manage
-          </p>
-          <Link
-            href="/clients"
-            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition ${pathname.startsWith("/clients")
-              ? "bg-brand-50 dark:bg-brand-900/30 text-brand-600"
-              : "text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-700/50"
-              }`}
-          >
-            <Icon icon="solar:users-group-rounded-bold-duotone" className="text-lg" /> Clients
-          </Link>
-          <Link
-            href="/services"
-            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition ${pathname.startsWith("/services")
-              ? "bg-brand-50 dark:bg-brand-900/30 text-brand-600"
-              : "text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-700/50"
-              }`}
-          >
-            <Icon icon="solar:box-bold-duotone" className="text-lg" /> Services
-          </Link>
-          <Link
-            href="/invoices"
-            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition ${pathname.startsWith("/invoices")
-              ? "bg-brand-50 dark:bg-brand-900/30 text-brand-600"
-              : "text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-700/50"
-              }`}
-          >
-            <Icon icon="solar:bill-list-bold-duotone" className="text-lg" /> Invoices
-          </Link>
-
-          <p className="px-3 text-[10px] font-semibold text-gray-300 dark:text-slate-500 uppercase tracking-wider mb-1.5 mt-4">
-            Account
-          </p>
-          <Link
-            href="/settings"
-            className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition ${pathname.startsWith("/settings")
-              ? "bg-brand-50 dark:bg-brand-900/30 text-brand-600"
-              : "text-gray-500 dark:text-slate-400 hover:bg-gray-50 dark:hover:bg-slate-700/50"
-              }`}
-          >
-            <Icon icon="solar:settings-bold-duotone" className="text-lg" /> Settings
-          </Link>
+        <nav aria-label="Main" className="flex-1">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label} className="mb-5">
+              <p className="px-3 mb-1.5 text-xs font-medium text-gray-400">{group.label}</p>
+              <ul className="space-y-0.5">
+                {group.items.map((item) => {
+                  const active = isActive(item.href);
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        aria-current={active ? "page" : undefined}
+                        className={`relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
+                          active
+                            ? "bg-brand-50 text-brand-700 font-semibold dark:text-brand-300"
+                            : "text-gray-600 font-medium hover:bg-gray-50 hover:text-gray-900"
+                        }`}
+                      >
+                        {/* The bar marks the current page, not decoration. */}
+                        {active && (
+                          <span aria-hidden className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-brand-600" />
+                        )}
+                        <Icon icon={item.icon} className="text-lg shrink-0" aria-hidden />
+                        {item.label}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
         </nav>
 
         <button
           onClick={handleLogout}
-          className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-400 dark:text-slate-500 hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-500 transition w-full text-left cursor-pointer"
+          className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-500 hover:bg-red-50 hover:text-red-600 transition-colors w-full text-left cursor-pointer"
         >
-          <Icon icon="solar:logout-3-bold-duotone" className="text-lg" /> Logout
+          <Icon icon="solar:logout-3-bold-duotone" className="text-lg" aria-hidden /> Logout
         </button>
       </aside>
 
       {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Header */}
-        <header className="sticky top-0 z-20 bg-gray-50/90 dark:bg-slate-900/90 backdrop-blur border-b border-gray-100 dark:border-slate-700 px-5 md:px-8 py-3.5 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-20 bg-background border-b border-gray-100 px-5 md:px-8 py-3.5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <button
+              ref={menuButtonRef}
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="md:hidden w-9 h-9 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 flex items-center justify-center"
+              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-nav"
+              className="md:hidden w-10 h-10 rounded-xl bg-surface border border-gray-200 flex items-center justify-center"
             >
-              <Icon icon="solar:hamburger-menu-linear" className="text-lg text-gray-500" />
+              <Icon
+                icon={mobileMenuOpen ? "solar:close-circle-linear" : "solar:hamburger-menu-linear"}
+                className="text-lg text-gray-600"
+              />
             </button>
-            <h2 className="font-semibold text-gray-900 dark:text-slate-100 text-base md:text-lg">{currentTitle}</h2>
+            <h2 className="font-semibold text-gray-900 text-base md:text-lg">{currentTitle}</h2>
           </div>
 
           <div className="hidden md:flex items-center flex-1 max-w-xs relative" ref={searchContainerRef}>
@@ -254,20 +291,21 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
               />
               <input
                 type="text"
-                placeholder="Search..."
+                placeholder="Search invoices, clients, services"
+                aria-label="Search invoices, clients and services"
                 value={searchQuery}
                 onFocus={() => setShowResults(true)}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
                   setShowResults(true);
                 }}
-                className="w-full pl-9 pr-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 text-sm text-gray-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-200 dark:focus:ring-brand-700 placeholder:text-gray-300 dark:placeholder:text-slate-600"
+                className="w-full pl-9 pr-3 py-2 rounded-xl bg-surface border border-gray-200 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-200 placeholder:text-gray-400"
               />
             </div>
 
             {/* Global Search Dropdown */}
             {showResults && searchQuery.trim() !== "" && (
-              <div className="absolute top-full left-0 w-80 mt-2 bg-white/95 dark:bg-slate-800/95 backdrop-blur-md border border-gray-100 dark:border-slate-700 rounded-2xl shadow-xl max-h-[30rem] overflow-y-auto z-50 p-4 space-y-4">
+              <div className="absolute top-full left-0 w-80 mt-2 bg-surface border border-gray-200 rounded-xl2 shadow-card max-h-[30rem] overflow-y-auto z-50 p-3 space-y-4">
                 {isSearching ? (
                   <div className="flex items-center justify-center py-6 text-gray-400 gap-2">
                     <Icon icon="solar:spinner-bold" className="animate-spin text-lg text-brand-500" />
@@ -285,7 +323,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                     {/* Menus Group */}
                     {searchResults.menus.length > 0 && (
                       <div>
-                        <div className="flex items-center gap-1.5 text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
+                        <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500 mb-2">
                           <Icon icon="solar:map-point-bold-duotone" className="text-sm" /> Halaman
                         </div>
                         <div className="space-y-1.5">
@@ -304,7 +342,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                               </div>
                               <div className="min-w-0 flex-1">
                                 <p className="text-xs font-semibold text-gray-900 truncate">{menu.label}</p>
-                                <p className="text-[10px] text-gray-400 truncate">{menu.desc}</p>
+                                <p className="text-xs text-gray-500 truncate">{menu.desc}</p>
                               </div>
                               <Icon icon="solar:arrow-right-linear" className="text-gray-300 text-sm shrink-0" />
                             </Link>
@@ -316,7 +354,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                     {/* Invoices Group */}
                     {searchResults.invoices.length > 0 && (
                       <div>
-                        <div className="flex items-center gap-1.5 text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
+                        <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500 mb-2">
                           <Icon icon="solar:bill-list-bold-duotone" className="text-sm" /> Invoices
                         </div>
                         <div className="space-y-1.5">
@@ -333,7 +371,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                               <div className="flex justify-between items-start">
                                 <div className="min-w-0 flex-1">
                                   <p className="text-xs font-semibold text-gray-900 truncate">{inv.number}</p>
-                                  <p className="text-[10px] text-gray-400 mt-0.5 truncate">{inv.clientName}</p>
+                                  <p className="text-xs text-gray-500 mt-0.5 truncate">{inv.clientName}</p>
                                 </div>
                                 <div className="text-right ml-2 shrink-0">
                                   <p className="text-xs font-semibold text-brand-600">
@@ -353,7 +391,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                     {/* Clients Group */}
                     {searchResults.clients.length > 0 && (
                       <div>
-                        <div className="flex items-center gap-1.5 text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
+                        <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500 mb-2">
                           <Icon icon="solar:users-group-rounded-bold-duotone" className="text-sm" /> Clients
                         </div>
                         <div className="space-y-1.5">
@@ -372,7 +410,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                               </div>
                               <div className="min-w-0 flex-1">
                                 <p className="text-xs font-semibold text-gray-900 truncate">{cli.name}</p>
-                                <p className="text-[10px] text-gray-400 truncate">{cli.company || "-"}</p>
+                                <p className="text-xs text-gray-500 truncate">{cli.company || "-"}</p>
                               </div>
                             </Link>
                           ))}
@@ -383,7 +421,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                     {/* Services Group */}
                     {searchResults.services.length > 0 && (
                       <div>
-                        <div className="flex items-center gap-1.5 text-[10px] font-semibold text-gray-400 uppercase tracking-wider mb-2">
+                        <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500 mb-2">
                           <Icon icon="solar:box-bold-duotone" className="text-sm" /> Services
                         </div>
                         <div className="space-y-1.5">
@@ -419,81 +457,71 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
           <div className="flex items-center gap-3">
             <button
               onClick={toggleTheme}
-              title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
-              className="relative w-9 h-9 rounded-xl bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-600 flex items-center justify-center hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors"
+              aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+              title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+              className="w-10 h-10 rounded-xl bg-surface border border-gray-200 flex items-center justify-center hover:bg-gray-50 transition-colors"
             >
               <Icon
                 icon={isDark ? "solar:sun-bold-duotone" : "solar:moon-bold-duotone"}
-                className={`text-lg transition-all ${isDark ? "text-amber-400" : "text-slate-500"}`}
+                className="text-lg text-gray-500"
               />
             </button>
             <Link
               href="/settings"
-              className="flex items-center gap-2 pl-3 border-l border-gray-200 dark:border-slate-700 cursor-pointer"
+              aria-label={`Account settings for ${displayName || "your account"}`}
+              className="flex items-center gap-2 pl-3 border-l border-gray-200 rounded-r-xl"
             >
-              <div className="w-8 h-8 rounded-full bg-brand-100 dark:bg-brand-900/40 flex items-center justify-center text-brand-700 dark:text-brand-400 text-xs font-semibold">
-                R
+              <div className="w-8 h-8 rounded-full bg-brand-100 flex items-center justify-center text-brand-700 dark:text-brand-300 text-xs font-semibold">
+                {(displayName || "?").charAt(0).toUpperCase()}
               </div>
               <div className="hidden md:block leading-tight">
-                <p className="text-sm font-medium text-gray-800 dark:text-slate-200">Ridho</p>
-                <p className="text-[11px] text-gray-400 dark:text-slate-500 -mt-0.5">Freelancer</p>
+                <p className="text-sm font-medium text-gray-800">{displayName || "Account"}</p>
+                <p className="text-xs text-gray-500">Settings</p>
               </div>
-              <Icon icon="solar:alt-arrow-down-linear" className="hidden md:block text-gray-400 dark:text-slate-500 text-sm" />
             </Link>
           </div>
         </header>
 
         {/* Mobile Navigation Menu */}
         {mobileMenuOpen && (
-          <div className="md:hidden bg-white dark:bg-slate-800 border-b border-gray-100 dark:border-slate-700 px-5 py-4 space-y-2">
-            <Link
-              href="/"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block px-3 py-2 rounded-lg text-sm font-medium text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700"
-            >
-              Dashboard
-            </Link>
-            <Link
-              href="/clients"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block px-3 py-2 rounded-lg text-sm font-medium text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700"
-            >
-              Clients
-            </Link>
-            <Link
-              href="/services"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block px-3 py-2 rounded-lg text-sm font-medium text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700"
-            >
-              Services
-            </Link>
-            <Link
-              href="/invoices"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block px-3 py-2 rounded-lg text-sm font-medium text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700"
-            >
-              Invoices
-            </Link>
-            <Link
-              href="/settings"
-              onClick={() => setMobileMenuOpen(false)}
-              className="block px-3 py-2 rounded-lg text-sm font-medium text-gray-700 dark:text-slate-300 hover:bg-gray-50 dark:hover:bg-slate-700"
-            >
-              Settings
-            </Link>
+          <nav
+            id="mobile-nav"
+            aria-label="Main"
+            className="md:hidden bg-surface border-b border-gray-100 px-3 py-3"
+          >
+            {NAV_GROUPS.flatMap((g) => g.items).map((item) => {
+              const active = isActive(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`flex items-center gap-3 px-3 py-3 rounded-xl text-sm ${
+                    active
+                      ? "bg-brand-50 text-brand-700 font-semibold dark:text-brand-300"
+                      : "text-gray-700 font-medium hover:bg-gray-50"
+                  }`}
+                >
+                  <Icon icon={item.icon} className="text-lg" aria-hidden />
+                  {item.label}
+                </Link>
+              );
+            })}
             <button
               onClick={() => {
                 setMobileMenuOpen(false);
                 handleLogout();
               }}
-              className="w-full text-left block px-3 py-2 rounded-lg text-sm font-medium text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 cursor-pointer"
+              className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium text-red-600 hover:bg-red-50 cursor-pointer"
             >
+              <Icon icon="solar:logout-3-bold-duotone" className="text-lg" aria-hidden />
               Logout
             </button>
-          </div>
+          </nav>
         )}
 
-        <main className="p-5 md:p-8 flex-1 dark:bg-slate-900">{children}</main>
+        <main className="p-5 md:p-8 flex-1">{children}</main>
       </div>
     </div>
   );

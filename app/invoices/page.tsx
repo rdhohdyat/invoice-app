@@ -108,7 +108,7 @@ export default function InvoicesPage() {
         </div>
       </div>
 
-      <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft overflow-hidden">
+      <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft overflow-hidden">
         {/* Search & Filter Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-4 border-b border-gray-100">
           <div className="max-w-xs w-full">

@@ -150,13 +150,13 @@ export default function ServicesPage() {
       {loading && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="bg-white border border-gray-100 rounded-xl2 p-5 h-36 animate-pulse"></div>
+            <div key={i} className="bg-surface border border-gray-100 rounded-xl2 p-5 h-36 animate-pulse"></div>
           ))}
         </div>
       )}
 
       {!loading && services.length === 0 && (
-        <div className="bg-white border border-gray-100 rounded-xl2 p-12 text-center shadow-soft">
+        <div className="bg-surface border border-gray-100 rounded-xl2 p-12 text-center shadow-soft">
           <div className="w-12 h-12 rounded-full bg-gray-100 flex items-center justify-center mx-auto mb-3 text-gray-400">
             <Icon icon="solar:box-bold-duotone" className="text-2xl" />
           </div>
@@ -173,7 +173,7 @@ export default function ServicesPage() {
       {!loading && services.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {services.map((srv) => (
-            <div key={srv.id} className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-5">
+            <div key={srv.id} className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-5">
               <div className="w-10 h-10 rounded-xl bg-brand-50 flex items-center justify-center mb-4">
                 <Icon icon={srv.icon} className="text-brand-600 text-lg" />
               </div>

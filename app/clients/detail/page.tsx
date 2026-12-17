@@ -226,7 +226,7 @@ function ClientDetailContent() {
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Left Column: Client Profile Info Card */}
-        <div className="lg:col-span-1 bg-white border border-gray-100 rounded-xl2 shadow-soft p-5 h-fit">
+        <div className="lg:col-span-1 bg-surface border border-gray-100 rounded-xl2 shadow-soft p-5 h-fit">
           <div className="flex items-center gap-3 mb-5">
             <div className="w-12 h-12 rounded-full bg-brand-100 flex items-center justify-center text-brand-700 font-semibold text-lg">
               {client.avatar}
@@ -273,17 +273,17 @@ function ClientDetailContent() {
         <div className="lg:col-span-2 space-y-5">
           {/* Stat Overview Cards */}
           <div className="grid grid-cols-3 gap-4">
-            <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-4">
+            <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-4">
               <p className="text-xs text-gray-400 mb-1">Total Invoices</p>
               <p className="text-lg font-semibold text-gray-900">{stats.totalInvoicesCount}</p>
             </div>
-            <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-4">
+            <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-4">
               <p className="text-xs text-gray-400 mb-1">Total Paid</p>
               <p className="text-lg font-semibold text-emerald-600">
                 Rp {stats.totalPaid.toLocaleString("id-ID")}
               </p>
             </div>
-            <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-4">
+            <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-4">
               <p className="text-xs text-gray-400 mb-1">Outstanding</p>
               <p className="text-lg font-semibold text-amber-600">
                 Rp {stats.outstanding.toLocaleString("id-ID")}
@@ -292,7 +292,7 @@ function ClientDetailContent() {
           </div>
 
           {/* Invoice History Table */}
-          <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft overflow-hidden">
+          <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft overflow-hidden">
             <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100">
               <h3 className="font-semibold text-gray-900 text-sm">Invoice History</h3>
               <Link href="/invoices/create">

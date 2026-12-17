@@ -204,7 +204,7 @@ export default function ClientsPage() {
         </div>
       </div>
 
-      <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft overflow-hidden">
+      <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft overflow-hidden">
         {/* Search & Filter Bar */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 border-b border-gray-100">
           <div className="relative w-full sm:w-72">
@@ -228,7 +228,7 @@ export default function ClientsPage() {
                 aria-label="Filter clients"
                 value={filterBy}
                 onChange={(e) => setFilterBy(e.target.value)}
-                className={`appearance-none pl-8 pr-3 py-2 rounded-xl border text-xs font-medium hover:bg-gray-50 cursor-pointer bg-white focus:outline-none focus:ring-2 focus:ring-brand-200 ${
+                className={`appearance-none pl-8 pr-3 py-2 rounded-xl border text-xs font-medium hover:bg-gray-50 cursor-pointer bg-surface focus:outline-none focus:ring-2 focus:ring-brand-200 ${
                   filterBy !== "all" ? "border-brand-300 text-brand-700" : "border-gray-200 text-gray-600"
                 }`}
               >
@@ -244,7 +244,7 @@ export default function ClientsPage() {
                 aria-label="Sort clients"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
-                className="appearance-none pl-8 pr-3 py-2 rounded-xl border border-gray-200 text-xs font-medium text-gray-600 hover:bg-gray-50 cursor-pointer bg-white focus:outline-none focus:ring-2 focus:ring-brand-200"
+                className="appearance-none pl-8 pr-3 py-2 rounded-xl border border-gray-200 text-xs font-medium text-gray-600 hover:bg-gray-50 cursor-pointer bg-surface focus:outline-none focus:ring-2 focus:ring-brand-200"
               >
                 <option value="newest">Terbaru</option>
                 <option value="oldest">Terlama</option>
@@ -357,32 +357,32 @@ export default function ClientsPage() {
         <div className="space-y-3.5">
           <Input
             label="Full Name *"
-            placeholder="John Doe"
+            placeholder="Client name"
             value={clientForm.name}
             onChange={(e) => setClientForm({ ...clientForm, name: e.target.value })}
           />
           <Input
             label="Company"
-            placeholder="ABC Company"
+            placeholder="Company name (optional)"
             value={clientForm.company}
             onChange={(e) => setClientForm({ ...clientForm, company: e.target.value })}
           />
           <Input
             label="Email"
             type="email"
-            placeholder="john@example.com"
+            placeholder="email@example.com"
             value={clientForm.email}
             onChange={(e) => setClientForm({ ...clientForm, email: e.target.value })}
           />
           <Input
             label="Phone"
-            placeholder="+62 812 3456 7890"
+            placeholder="Phone number"
             value={clientForm.phone}
             onChange={(e) => setClientForm({ ...clientForm, phone: e.target.value })}
           />
           <Input
             label="Address"
-            placeholder="Jakarta, Indonesia"
+            placeholder="City or full address"
             value={clientForm.address}
             onChange={(e) => setClientForm({ ...clientForm, address: e.target.value })}
           />

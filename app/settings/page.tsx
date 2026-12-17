@@ -109,7 +109,7 @@ export default function SettingsPage() {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-5">
           <div className="lg:col-span-1">
-            <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-2 flex lg:flex-col gap-1 overflow-x-auto">
+            <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-2 flex lg:flex-col gap-1 overflow-x-auto">
               <button
                 onClick={() => setSettingsTab("profile")}
                 className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium text-left shrink-0 cursor-pointer ${
@@ -139,7 +139,7 @@ export default function SettingsPage() {
 
           <div className="lg:col-span-3">
             {settingsTab === "profile" && (
-              <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-6">
+              <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-6">
                 <h3 className="font-semibold text-gray-900 mb-5">Profile</h3>
                 <div className="flex items-center gap-4 mb-6">
                   <div className="w-16 h-16 rounded-full bg-brand-100 flex items-center justify-center text-brand-700 font-semibold text-xl">
@@ -183,7 +183,7 @@ export default function SettingsPage() {
             )}
 
             {settingsTab === "business" && (
-              <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-6">
+              <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-6">
                 <h3 className="font-semibold text-gray-900 mb-5">Business</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="sm:col-span-2">
@@ -204,7 +204,7 @@ export default function SettingsPage() {
             )}
 
             {settingsTab === "payment" && (
-              <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-6">
+              <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-6">
                 <h3 className="font-semibold text-gray-900 mb-5">Payment & Bank Details</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>

@@ -197,7 +197,7 @@ export default function CreateInvoicePage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 space-y-5">
           {/* Invoice Header Form */}
-          <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-5">
+          <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-5">
             <h3 className="font-semibold text-gray-900 text-sm mb-4">Invoice Information</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
@@ -257,7 +257,7 @@ export default function CreateInvoicePage() {
           </div>
 
           {/* Line Items Table */}
-          <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-5">
+          <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-5">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-semibold text-gray-900 text-sm">Invoice Items</h3>
               {services.length > 0 && (
@@ -279,14 +279,14 @@ export default function CreateInvoicePage() {
                             prev.map((it, i) => (i === index ? { ...it, description: e.target.value } : it))
                           )
                         }
-                        className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-200"
+                        className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-brand-200"
                       />
                     </div>
                     {services.length > 0 && (
                       <div className="col-span-12 sm:col-span-6">
                         <select
                           onChange={(e) => handleSelectService(index, e.target.value)}
-                          className="w-full px-3 py-2 rounded-lg border border-gray-200 text-xs bg-white text-gray-500"
+                          className="w-full px-3 py-2 rounded-lg border border-gray-200 text-xs bg-surface text-gray-500"
                         >
                           <option value="">-- Impor dari Service --</option>
                           {services.map((s) => (
@@ -313,7 +313,7 @@ export default function CreateInvoicePage() {
                             )
                           )
                         }
-                        className="w-full px-3 py-1.5 rounded-lg border border-gray-200 text-sm bg-white text-center focus:outline-none focus:ring-2 focus:ring-brand-200"
+                        className="w-full px-3 py-1.5 rounded-lg border border-gray-200 text-sm bg-surface text-center focus:outline-none focus:ring-2 focus:ring-brand-200"
                       />
                     </div>
                     <div className="col-span-7 sm:col-span-5">
@@ -328,7 +328,7 @@ export default function CreateInvoicePage() {
                             )
                           )
                         }
-                        className="w-full px-3 py-1.5 rounded-lg border border-gray-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-200"
+                        className="w-full px-3 py-1.5 rounded-lg border border-gray-200 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-brand-200"
                       />
                     </div>
                     <div className="col-span-12 sm:col-span-3 flex items-center justify-between pt-2 sm:pt-0">
@@ -363,7 +363,7 @@ export default function CreateInvoicePage() {
             </Button>
           </div>
 
-          <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-5">
+          <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-5">
             <h3 className="font-semibold text-gray-900 text-sm mb-3">Payment Bank Details</h3>
             <p className="text-xs text-gray-400 mb-4">
               Informasi rekening ini diambil dari Settings, tetapi dapat Anda sesuaikan khusus untuk invoice ini.
@@ -402,7 +402,7 @@ export default function CreateInvoicePage() {
             </div>
           </div>
 
-          <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-5">
+          <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-5">
             <h3 className="font-semibold text-gray-900 text-sm mb-3">Notes & Terms</h3>
             <textarea
               rows={3}
@@ -416,7 +416,7 @@ export default function CreateInvoicePage() {
 
         {/* Right Summary Column */}
         <div className="space-y-5">
-          <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-5">
+          <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-5">
             <h3 className="font-semibold text-gray-900 text-sm mb-4">Summary</h3>
             <div className="space-y-3 text-sm">
               <div className="flex justify-between text-gray-500">

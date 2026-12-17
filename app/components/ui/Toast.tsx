@@ -48,31 +48,13 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     }, 250);
   };
 
-  const toastIcons: Record<ToastType, { icon: string; bg: string; text: string; border: string }> = {
-    success: {
-      icon: "solar:check-circle-bold",
-      bg: "bg-emerald-500",
-      text: "text-white",
-      border: "border-emerald-600",
-    },
-    error: {
-      icon: "solar:danger-triangle-bold",
-      bg: "bg-red-500",
-      text: "text-white",
-      border: "border-red-600",
-    },
-    warning: {
-      icon: "solar:bell-bold",
-      bg: "bg-amber-500",
-      text: "text-white",
-      border: "border-amber-600",
-    },
-    info: {
-      icon: "solar:info-circle-bold",
-      bg: "bg-blue-500",
-      text: "text-white",
-      border: "border-blue-600",
-    },
+  // White text on saturated amber/emerald failed contrast. Toasts now sit on
+  // the surface color and the icon carries the type.
+  const toastIcons: Record<ToastType, { icon: string; iconClass: string }> = {
+    success: { icon: "solar:check-circle-bold", iconClass: "text-emerald-600 dark:text-emerald-400" },
+    error: { icon: "solar:danger-triangle-bold", iconClass: "text-red-600 dark:text-red-400" },
+    warning: { icon: "solar:bell-bold", iconClass: "text-amber-600 dark:text-amber-400" },
+    info: { icon: "solar:info-circle-bold", iconClass: "text-blue-600 dark:text-blue-400" },
   };
 
   return (
@@ -85,17 +67,19 @@ export const ToastProvider: React.FC<{ children: ReactNode }> = ({ children }) =
           return (
             <div
               key={t.id}
-              className={`pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 rounded-xl border shadow-xl transition-all duration-300 ${
+              role={t.type === "error" ? "alert" : "status"}
+              className={`pointer-events-auto flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-gray-200 bg-surface text-gray-800 shadow-card ${
                 t.isExiting ? "animate-toast-out" : "animate-toast-in"
-              } ${style.bg} ${style.border} ${style.text}`}
+              }`}
             >
               <div className="flex items-center gap-2.5 text-sm font-medium">
-                <Icon icon={style.icon} className="text-xl shrink-0" />
+                <Icon icon={style.icon} className={`text-xl shrink-0 ${style.iconClass}`} />
                 <span>{t.message}</span>
               </div>
               <button
                 onClick={() => removeToast(t.id)}
-                className="opacity-80 hover:opacity-100 transition cursor-pointer"
+                aria-label="Dismiss notification"
+                className="text-gray-400 hover:text-gray-700 transition-colors cursor-pointer"
               >
                 <Icon icon="solar:close-circle-linear" className="text-lg" />
               </button>

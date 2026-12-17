@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useState } from "react";
 import { Icon } from "@iconify/react";
 
 export interface ModalProps {
@@ -30,6 +30,18 @@ export const Modal: React.FC<ModalProps> = ({
     }
   }, [isOpen, shouldRender]);
 
+  // Escape closes the dialog while it is open.
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [isOpen, onClose]);
+
+  const titleId = useId();
+
   if (!shouldRender) return null;
 
   const maxWidthClasses = {
@@ -40,18 +52,28 @@ export const Modal: React.FC<ModalProps> = ({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-gray-900/40 backdrop-blur-sm px-4 ${
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 px-4 ${
         isOpen ? "animate-fade-in" : "animate-fade-out"
       }`}
     >
       <div
-        className={`bg-white rounded-xl2 shadow-card w-full ${
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className={`bg-surface border border-gray-100 rounded-xl2 shadow-card w-full ${
           maxWidthClasses[maxWidth]
         } p-6 ${isOpen ? "animate-modal-in" : "animate-modal-out"}`}
       >
         <div className="flex items-center justify-between mb-5">
-          <h3 className="font-semibold text-gray-900">{title}</h3>
-          <button onClick={onClose} className="text-gray-400 hover:text-gray-600 cursor-pointer">
+          <h3 id={titleId} className="font-semibold text-gray-900">{title}</h3>
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            className="w-8 h-8 -mr-1 rounded-lg flex items-center justify-center text-gray-400 hover:bg-gray-100 hover:text-gray-700 cursor-pointer"
+          >
             <Icon icon="solar:close-circle-linear" className="text-xl" />
           </button>
         </div>

@@ -47,7 +47,7 @@ export default function LoginPage() {
           <h1 className="font-semibold text-lg text-gray-900">Freelancer Invoice</h1>
         </div>
 
-        <div className="bg-white border border-gray-100 rounded-xl2 shadow-card p-7">
+        <div className="bg-surface border border-gray-100 rounded-xl2 shadow-card p-7">
           <h2 className="text-xl font-semibold text-gray-900 mb-1">Welcome back</h2>
           <p className="text-sm text-gray-400 mb-6">Masuk untuk mengelola invoice kamu.</p>
 

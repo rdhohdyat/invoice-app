@@ -1,5 +1,4 @@
 import React from "react";
-import { Icon } from "@iconify/react";
 
 export type StatusVariant = "paid" | "unpaid" | "overdue" | "draft" | "sent" | "cancelled";
 
@@ -7,26 +6,23 @@ export interface StatusBadgeProps {
   status: StatusVariant | string;
 }
 
-const statusStyles: Record<string, { bg: string; text: string; label: string }> = {
-  paid: { bg: "bg-emerald-50", text: "text-emerald-600", label: "PAID" },
-  unpaid: { bg: "bg-amber-50", text: "text-amber-600", label: "UNPAID" },
-  overdue: { bg: "bg-red-50", text: "text-red-500", label: "OVERDUE" },
-  draft: { bg: "bg-gray-100", text: "text-gray-500", label: "DRAFT" },
-  sent: { bg: "bg-blue-50", text: "text-blue-600", label: "SENT" },
-  cancelled: { bg: "bg-gray-100", text: "text-gray-400", label: "CANCELLED" },
+// Color carries the invoice state; the label carries it too, so the badge
+// still reads without color.
+const statusStyles: Record<string, { className: string; label: string }> = {
+  paid: { className: "bg-emerald-50 text-emerald-700 dark:text-emerald-300", label: "Paid" },
+  unpaid: { className: "bg-amber-50 text-amber-700 dark:text-amber-300", label: "Unpaid" },
+  overdue: { className: "bg-red-50 text-red-700 dark:text-red-300", label: "Overdue" },
+  draft: { className: "bg-gray-100 text-gray-600", label: "Draft" },
+  sent: { className: "bg-blue-50 text-blue-700 dark:text-blue-300", label: "Sent" },
+  cancelled: { className: "bg-gray-100 text-gray-500 line-through", label: "Cancelled" },
 };
 
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status }) => {
   const key = status.toLowerCase();
   const style = statusStyles[key] || {
-    bg: "bg-gray-100",
-    text: "text-gray-600",
-    label: status.toUpperCase(),
+    className: "bg-gray-100 text-gray-600",
+    label: status.charAt(0).toUpperCase() + status.slice(1),
   };
 
-  return (
-    <span className={`status-badge ${style.bg} ${style.text}`}>
-      {style.label}
-    </span>
-  );
+  return <span className={`status-badge ${style.className}`}>{style.label}</span>;
 };

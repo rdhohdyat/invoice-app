@@ -17,7 +17,7 @@ export default function UIStatesPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         {/* Empty State */}
-        <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-10 flex flex-col items-center text-center">
+        <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-10 flex flex-col items-center text-center">
           <div className="w-16 h-16 rounded-2xl bg-brand-50 flex items-center justify-center mb-4">
             <Icon icon="solar:bill-list-bold-duotone" className="text-brand-500 text-3xl" />
           </div>
@@ -33,7 +33,7 @@ export default function UIStatesPage() {
         </div>
 
         {/* Loading State */}
-        <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-6">
+        <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-6">
           <h3 className="font-semibold text-gray-900 mb-4 text-sm">Loading state</h3>
           <div className="space-y-3 animate-pulse">
             <div className="h-4 bg-gray-100 rounded-lg w-3/4"></div>
@@ -44,7 +44,7 @@ export default function UIStatesPage() {
         </div>
 
         {/* Error State */}
-        <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-10 flex flex-col items-center text-center">
+        <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-10 flex flex-col items-center text-center">
           <div className="w-16 h-16 rounded-2xl bg-red-50 flex items-center justify-center mb-4">
             <Icon icon="solar:danger-triangle-bold-duotone" className="text-red-500 text-3xl" />
           </div>
@@ -56,7 +56,7 @@ export default function UIStatesPage() {
         </div>
 
         {/* Badges & Toast Notification Showcase */}
-        <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-6">
+        <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-6">
           <h3 className="font-semibold text-gray-900 mb-4 text-sm">Toast / Badges</h3>
           <div className="flex items-center gap-3 bg-emerald-50 text-emerald-700 text-sm px-4 py-3 rounded-xl mb-4">
             <Icon icon="solar:check-circle-bold" className="text-lg" /> Invoice created successfully

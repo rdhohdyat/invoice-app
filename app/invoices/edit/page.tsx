@@ -232,7 +232,7 @@ function EditInvoiceContent() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 space-y-5">
           {/* Invoice Info */}
-          <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-5">
+          <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-5">
             <h3 className="font-semibold text-gray-900 text-sm mb-4">Invoice Information</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Input label="Invoice Number" value={invoiceNumber} disabled />
@@ -280,7 +280,7 @@ function EditInvoiceContent() {
           </div>
 
           {/* Invoice Items */}
-          <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-5">
+          <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-5">
             <h3 className="font-semibold text-gray-900 text-sm mb-4">Invoice Items</h3>
             <div className="hidden sm:grid grid-cols-12 gap-2 text-xs font-medium text-gray-400 px-1 mb-2">
               <span className="col-span-5">Description</span>
@@ -342,7 +342,7 @@ function EditInvoiceContent() {
             </Button>
           </div>
 
-          <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-5">
+          <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-5">
             <h3 className="font-semibold text-gray-900 text-sm mb-3">Payment Bank Details</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
@@ -378,7 +378,7 @@ function EditInvoiceContent() {
             </div>
           </div>
 
-          <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-5">
+          <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-5">
             <h3 className="font-semibold text-gray-900 text-sm mb-3">Notes & Terms</h3>
             <textarea
               rows={3}
@@ -391,7 +391,7 @@ function EditInvoiceContent() {
 
         {/* Summary */}
         <div className="space-y-5">
-          <div className="bg-white border border-gray-100 rounded-xl2 shadow-soft p-5">
+          <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-5">
             <h3 className="font-semibold text-gray-900 text-sm mb-4">Summary</h3>
             <div className="space-y-3 text-sm">
               <div className="flex justify-between text-gray-500">

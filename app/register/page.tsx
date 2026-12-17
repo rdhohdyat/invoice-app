@@ -65,7 +65,7 @@ export default function RegisterPage() {
           <h1 className="font-semibold text-lg text-gray-900">Freelancer Invoice</h1>
         </div>
 
-        <div className="bg-white border border-gray-100 rounded-xl2 shadow-card p-7">
+        <div className="bg-surface border border-gray-100 rounded-xl2 shadow-card p-7">
           <h2 className="text-xl font-semibold text-gray-900 mb-1">Create your account</h2>
           <p className="text-sm text-gray-400 mb-6">Mulai kelola klien dan invoice-mu.</p>
 
