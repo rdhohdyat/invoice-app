@@ -370,35 +370,35 @@ export default function DashboardPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-gray-500 text-xs border-y border-gray-100 bg-gray-50">
-                  <th scope="col" className="font-medium px-5 py-2.5">Invoice</th>
-                  <th scope="col" className="font-medium px-5 py-2.5">Client</th>
-                  <th scope="col" className="font-medium px-5 py-2.5">Issued</th>
-                  <th scope="col" className="font-medium px-5 py-2.5">Due</th>
-                  <th scope="col" className="font-medium px-5 py-2.5">Status</th>
-                  <th scope="col" className="font-medium px-5 py-2.5 text-right">Amount</th>
+            <table className="w-full text-sm md:text-[13px]">
+              <thead className="sticky top-0 z-10 bg-gray-50">
+                <tr className="text-left text-gray-500 text-xs border-y border-gray-100">
+                  <th scope="col" className="font-medium px-4 py-2.5">Invoice</th>
+                  <th scope="col" className="font-medium px-4 py-2.5">Client</th>
+                  <th scope="col" className="font-medium px-4 py-2.5">Issued</th>
+                  <th scope="col" className="font-medium px-4 py-2.5">Due</th>
+                  <th scope="col" className="font-medium px-4 py-2.5">Status</th>
+                  <th scope="col" className="font-medium px-4 py-2.5 text-right">Amount</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {recentInvoices.map((inv) => (
                   <tr key={inv.id} className="hover:bg-gray-50 transition-colors">
-                    <td className="px-5 py-3">
+                    <td className="px-4 py-3 md:py-2">
                       <Link
                         href={`/invoices/${inv.id}`}
-                        className="font-medium text-gray-900 hover:text-brand-300 hover:underline"
+                        className="font-mono font-medium text-gray-900 hover:text-brand-300 hover:underline"
                       >
                         {inv.number}
                       </Link>
                     </td>
-                    <td className="px-5 py-3 text-gray-700">{inv.clientName}</td>
-                    <td className="px-5 py-3 text-gray-500">{inv.date}</td>
-                    <td className="px-5 py-3 text-gray-500">{inv.dueDate || "–"}</td>
-                    <td className="px-5 py-3">
+                    <td className="px-4 py-3 md:py-2 text-gray-700">{inv.clientName}</td>
+                    <td className="px-4 py-3 md:py-2 text-gray-500">{inv.date}</td>
+                    <td className="px-4 py-3 md:py-2 text-gray-500">{inv.dueDate || "–"}</td>
+                    <td className="px-4 py-3 md:py-2">
                       <StatusBadge status={inv.status} />
                     </td>
-                    <td className="px-5 py-3 text-right font-medium text-gray-900">{rupiah(inv.amount)}</td>
+                    <td className="px-4 py-3 md:py-2 text-right font-medium text-gray-900">{rupiah(inv.amount)}</td>
                   </tr>
                 ))}
               </tbody>

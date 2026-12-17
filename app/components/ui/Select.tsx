@@ -28,7 +28,7 @@ export const Select: React.FC<SelectProps> = ({
       <div className="relative">
         <select
           id={selectId}
-          className={`w-full appearance-none px-3 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200 bg-surface ${
+          className={`w-full appearance-none px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200 bg-surface ${
             error ? "border-red-400 focus:ring-red-100" : ""
           } ${className}`}
           {...props}

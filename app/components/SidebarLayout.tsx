@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Icon } from "@iconify/react";
 import { createClient } from "@/utils/supabase/client";
-import { StatusBadge } from "@/app/components/ui";
+import { Modal } from "@/app/components/ui";
+import { CommandPalette } from "@/app/components/CommandPalette";
 
 const pageTitles: Record<string, string> = {
   "/": "Dashboard",
@@ -18,15 +19,6 @@ const pageTitles: Record<string, string> = {
   "/services": "Services",
   "/settings": "Settings",
 };
-
-const NAV_MENUS = [
-  { label: "Dashboard", href: "/", icon: "solar:widget-5-bold-duotone", desc: "Ringkasan & statistik" },
-  { label: "Clients", href: "/clients", icon: "solar:users-group-rounded-bold-duotone", desc: "Kelola data klien" },
-  { label: "Services", href: "/services", icon: "solar:box-bold-duotone", desc: "Kelola layanan & harga" },
-  { label: "Invoices", href: "/invoices", icon: "solar:bill-list-bold-duotone", desc: "Kelola semua invoice" },
-  { label: "Buat Invoice", href: "/invoices/create", icon: "solar:add-circle-bold-duotone", desc: "Buat invoice baru" },
-  { label: "Settings", href: "/settings", icon: "solar:settings-bold-duotone", desc: "Pengaturan akun" },
-];
 
 // Sidebar destinations, grouped by what the user is doing. Invoices come
 // first in the work group because billing is the product's main job.
@@ -43,26 +35,29 @@ const NAV_GROUPS = [
   { label: "Account", items: [{ label: "Settings", href: "/settings", icon: "solar:settings-bold-duotone" }] },
 ];
 
+const SHORTCUTS = [
+  { keys: ["Ctrl", "K"], desc: "Open Command Palette" },
+  { keys: ["Ctrl", "B"], desc: "Collapse / expand sidebar" },
+  { keys: ["N"], desc: "Create new invoice" },
+  { keys: ["?"], desc: "Show keyboard shortcuts" },
+  { keys: ["Esc"], desc: "Close modal or palette" },
+];
+
+const SIDEBAR_STORAGE_KEY = "fim.sidebarCollapsed";
+
 export default function SidebarLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
-  // Global search states
-  const [searchQuery, setSearchQuery] = useState("");
-  const [isSearching, setIsSearching] = useState(false);
-  const [showResults, setShowResults] = useState(false);
-  const [searchResults, setSearchResults] = useState<{
-    invoices: Array<{ id: string; number: string; clientName: string; total: number; status: string }>;
-    clients: Array<{ id: string; name: string; company: string }>;
-    services: Array<{ id: string; name: string; price: number }>;
-    menus: typeof NAV_MENUS;
-  }>({ invoices: [], clients: [], services: [], menus: [] });
-
-  const searchContainerRef = useRef<HTMLDivElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const [displayName, setDisplayName] = useState("");
   const supabase = createClient();
+
+  const isAuthPage = pathname === "/login" || pathname === "/register";
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -71,12 +66,38 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
     router.refresh();
   };
 
+  const toggleSidebar = useCallback(() => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
+      } catch {
+        // Ignore storage errors in restricted environments
+      }
+      return next;
+    });
+  }, []);
+
+  // Load persisted sidebar state
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(SIDEBAR_STORAGE_KEY);
+      if (saved === "true") {
+        setSidebarCollapsed(true);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
   // Header shows the signed-in user's own name instead of a hard-coded one.
   useEffect(() => {
-    if (displayName || pathname === "/login" || pathname === "/register") return;
+    if (displayName || isAuthPage) return;
     let cancelled = false;
     (async () => {
-      const { data: { user } } = await supabase.auth.getUser();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
       if (!user || cancelled) return;
       const { data: profile } = await supabase
         .from("profiles")
@@ -89,7 +110,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
     return () => {
       cancelled = true;
     };
-  }, [pathname, displayName, supabase]);
+  }, [isAuthPage, displayName, supabase]);
 
   // Escape closes the mobile menu and returns focus to its trigger.
   useEffect(() => {
@@ -104,97 +125,51 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
     return () => document.removeEventListener("keydown", onKey);
   }, [mobileMenuOpen]);
 
-  // Click outside and key listeners
+  // Global desktop shortcuts: Ctrl+K, Ctrl+B, N, ?
   useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (searchContainerRef.current && !searchContainerRef.current.contains(event.target as Node)) {
-        setShowResults(false);
-      }
-    }
+    if (isAuthPage) return;
 
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setShowResults(false);
-      }
-    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase();
 
-    document.addEventListener("mousedown", handleClickOutside);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("keydown", handleKeyDown);
+      if ((e.ctrlKey || e.metaKey) && key === "k") {
+        e.preventDefault();
+        setShortcutsOpen(false);
+        setCommandOpen((prev) => !prev);
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && key === "b") {
+        e.preventDefault();
+        toggleSidebar();
+        return;
+      }
+
+      const target = e.target as HTMLElement | null;
+      const isEditing =
+        !!target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+
+      if (isEditing || commandOpen || shortcutsOpen) return;
+
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && key === "n") {
+        e.preventDefault();
+        router.push("/invoices/create");
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === "?") {
+        e.preventDefault();
+        setShortcutsOpen(true);
+      }
     };
-  }, []);
 
-  // Search query fetcher
-  useEffect(() => {
-    if (!searchQuery.trim()) {
-      setSearchResults({ invoices: [], clients: [], services: [], menus: [] });
-      setIsSearching(false);
-      return;
-    }
-
-    // Filter nav menus client-side immediately (no debounce needed)
-    const q = searchQuery.trim().toLowerCase();
-    const filteredMenus = NAV_MENUS.filter(
-      (m) => m.label.toLowerCase().includes(q) || m.desc.toLowerCase().includes(q)
-    );
-
-    setIsSearching(true);
-    const delayDebounceFn = setTimeout(async () => {
-      try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
-
-        const query = searchQuery.trim();
-
-        const [invRes, cliRes, srvRes] = await Promise.all([
-          supabase
-            .from("invoices")
-            .select("id, number, total, status, clients(name, company)")
-            .eq("user_id", user.id)
-            .ilike("number", `%${query}%`)
-            .limit(5),
-          supabase
-            .from("clients")
-            .select("id, name, company")
-            .eq("user_id", user.id)
-            .or(`name.ilike.%${query}%,company.ilike.%${query}%`)
-            .limit(5),
-          supabase
-            .from("services")
-            .select("id, name, price")
-            .eq("user_id", user.id)
-            .ilike("name", `%${query}%`)
-            .limit(5),
-        ]);
-
-        const mappedInvoices = (invRes.data || []).map((inv: any) => ({
-          id: inv.id,
-          number: inv.number,
-          clientName: inv.clients?.name || inv.clients?.company || "Unspecified Client",
-          total: Number(inv.total) || 0,
-          status: inv.status,
-        }));
-
-        setSearchResults({
-          invoices: mappedInvoices,
-          clients: cliRes.data || [],
-          services: srvRes.data || [],
-          menus: filteredMenus,
-        });
-      } catch (err) {
-        console.error("Search error:", err);
-      } finally {
-        setIsSearching(false);
-      }
-    }, 300);
-
-    return () => clearTimeout(delayDebounceFn);
-  }, [searchQuery, supabase]);
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [isAuthPage, commandOpen, shortcutsOpen, router, toggleSidebar]);
 
   // If on login or register, render children without sidebar/header layout
-  if (pathname === "/login" || pathname === "/register") {
+  if (isAuthPage) {
     return <>{children}</>;
   }
 
@@ -206,23 +181,45 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
     href === "/" ? pathname === "/" || pathname === "/dashboard" : pathname.startsWith(href);
 
   return (
-    <div className="flex flex-col md:flex-row min-h-screen bg-background text-gray-800 antialiased">
+    <div className="flex flex-col md:flex-row min-h-screen md:h-screen md:overflow-hidden bg-background text-gray-800 antialiased">
       {/* Sidebar Desktop */}
-      <aside className="hidden md:flex md:flex-col w-60 shrink-0 bg-surface border-r border-gray-100 min-h-screen py-5 px-3 sticky top-0 h-screen overflow-y-auto">
-        <Link href="/" className="flex items-center px-3 mb-8 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
-          <img
-            src="/fim-logo-dark.png"
-            alt="FIM - Freelancer Invoice Manager"
-            width={108}
-            height={36}
-            className="h-9 w-auto object-contain"
-          />
+      <aside
+        className={`hidden md:flex md:flex-col shrink-0 bg-surface border-r border-gray-100 md:h-full md:overflow-y-auto py-4 select-none print:hidden transition-[width] duration-150 ${
+          sidebarCollapsed ? "w-16 px-2" : "w-56 px-3"
+        }`}
+      >
+        <Link
+          href="/"
+          title="FIM Dashboard"
+          className={`flex items-center mb-6 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
+            sidebarCollapsed ? "justify-center px-0" : "px-2"
+          }`}
+        >
+          {sidebarCollapsed ? (
+            <img
+              src="/fim-icon.png"
+              alt="FIM"
+              width={28}
+              height={28}
+              className="w-7 h-7 object-contain"
+            />
+          ) : (
+            <img
+              src="/fim-logo-dark.png"
+              alt="FIM - Freelancer Invoice Manager"
+              width={96}
+              height={32}
+              className="h-8 w-auto object-contain"
+            />
+          )}
         </Link>
 
         <nav aria-label="Main" className="flex-1">
           {NAV_GROUPS.map((group) => (
-            <div key={group.label} className="mb-5">
-              <p className="px-3 mb-1.5 text-xs font-medium text-gray-400">{group.label}</p>
+            <div key={group.label} className={sidebarCollapsed ? "mb-3" : "mb-4"}>
+              {!sidebarCollapsed && (
+                <p className="px-2.5 mb-1 text-[11px] font-medium text-gray-400">{group.label}</p>
+              )}
               <ul className="space-y-0.5">
                 {group.items.map((item) => {
                   const active = isActive(item.href);
@@ -230,19 +227,22 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                     <li key={item.href}>
                       <Link
                         href={item.href}
+                        title={sidebarCollapsed ? item.label : undefined}
+                        aria-label={sidebarCollapsed ? item.label : undefined}
                         aria-current={active ? "page" : undefined}
-                        className={`relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
+                        className={`relative flex items-center rounded-lg py-2 text-[13px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
+                          sidebarCollapsed ? "justify-center px-0" : "gap-2.5 px-2.5"
+                        } ${
                           active
                             ? "bg-brand-50 text-brand-300 font-semibold"
                             : "text-gray-600 font-medium hover:bg-gray-50 hover:text-gray-900"
                         }`}
                       >
-                        {/* The bar marks the current page, not decoration. */}
                         {active && (
-                          <span aria-hidden className="absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-brand-500" />
+                          <span aria-hidden className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-brand-500" />
                         )}
-                        <Icon icon={item.icon} className="text-lg shrink-0" aria-hidden />
-                        {item.label}
+                        <Icon icon={item.icon} className="text-lg shrink-0" aria-hidden="true" />
+                        {!sidebarCollapsed && <span>{item.label}</span>}
                       </Link>
                     </li>
                   );
@@ -252,26 +252,52 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
           ))}
         </nav>
 
-        <button
-          onClick={handleLogout}
-          className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-500 hover:bg-red-50 hover:text-red-600 transition-colors w-full text-left cursor-pointer"
-        >
-          <Icon icon="solar:logout-3-bold-duotone" className="text-lg" aria-hidden /> Logout
-        </button>
+        <div className="space-y-0.5 pt-2 border-t border-gray-100">
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-expanded={!sidebarCollapsed}
+            aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={sidebarCollapsed ? "Expand sidebar (Ctrl+B)" : "Collapse sidebar (Ctrl+B)"}
+            className={`flex items-center rounded-lg py-2 text-[13px] font-medium text-gray-500 hover:bg-gray-50 hover:text-gray-900 transition-colors duration-150 w-full cursor-pointer ${
+              sidebarCollapsed ? "justify-center px-0" : "gap-2.5 px-2.5 text-left"
+            }`}
+          >
+            <Icon
+              icon={sidebarCollapsed ? "solar:sidebar-minimalistic-linear" : "solar:sidebar-code-linear"}
+              className="text-lg shrink-0"
+              aria-hidden="true"
+            />
+            {!sidebarCollapsed && <span>Collapse</span>}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            title={sidebarCollapsed ? "Logout" : undefined}
+            aria-label={sidebarCollapsed ? "Logout" : undefined}
+            className={`flex items-center rounded-lg py-2 text-[13px] font-medium text-gray-500 hover:bg-red-50 hover:text-red-400 transition-colors duration-150 w-full cursor-pointer ${
+              sidebarCollapsed ? "justify-center px-0" : "gap-2.5 px-2.5 text-left"
+            }`}
+          >
+            <Icon icon="solar:logout-3-bold-duotone" className="text-lg shrink-0" aria-hidden="true" />
+            {!sidebarCollapsed && <span>Logout</span>}
+          </button>
+        </div>
       </aside>
 
       {/* Main Column */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Header */}
-        <header className="sticky top-0 z-20 bg-background border-b border-gray-100 px-5 md:px-8 py-3.5 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+      <div className="flex-1 min-w-0 flex flex-col md:h-full md:overflow-hidden">
+        {/* Compact Top Toolbar */}
+        <header className="sticky top-0 z-20 h-12 md:h-12 shrink-0 bg-background border-b border-gray-100 px-4 md:px-6 flex items-center justify-between gap-3 select-none print:hidden">
+          <div className="flex items-center gap-2.5 min-w-0">
             <button
               ref={menuButtonRef}
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
               aria-expanded={mobileMenuOpen}
               aria-controls="mobile-nav"
-              className="md:hidden h-11 min-w-[44px] px-3 rounded-xl bg-surface border border-gray-200 flex items-center justify-center gap-1.5 text-xs font-medium text-gray-700"
+              className="md:hidden h-11 min-w-[44px] px-3 rounded-lg bg-surface border border-gray-200 flex items-center justify-center gap-1.5 text-xs font-medium text-gray-700"
             >
               <Icon
                 icon={mobileMenuOpen ? "solar:close-circle-linear" : "solar:hamburger-menu-linear"}
@@ -280,192 +306,45 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
               />
               <span>Menu</span>
             </button>
-            <h2 className="font-semibold text-gray-900 text-base md:text-lg">{currentTitle}</h2>
+            <h2 className="font-semibold text-gray-900 text-sm md:text-base truncate">{currentTitle}</h2>
           </div>
 
-          <div className="hidden md:flex items-center flex-1 max-w-xs relative" ref={searchContainerRef}>
-            <div className="relative w-full">
-              <Icon
-                icon="solar:magnifer-linear"
-                className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
-              />
-              <input
-                type="text"
-                placeholder="Search invoices, clients, services"
-                aria-label="Search invoices, clients and services"
-                value={searchQuery}
-                onFocus={() => setShowResults(true)}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setShowResults(true);
-                }}
-                className="w-full pl-9 pr-3 py-2 rounded-xl bg-surface border border-gray-200 text-sm text-gray-800 focus:outline-none focus:ring-2 focus:ring-brand-200 placeholder:text-gray-400"
-              />
-            </div>
+          {/* Command Palette Trigger */}
+          <button
+            type="button"
+            onClick={() => setCommandOpen(true)}
+            aria-label="Open command palette"
+            className="hidden md:flex items-center justify-between gap-3 w-64 lg:w-72 h-8 px-2.5 rounded-lg bg-surface border border-gray-200 text-xs text-gray-400 hover:border-gray-300 hover:text-gray-600 transition-colors cursor-pointer"
+          >
+            <span className="flex items-center gap-2 truncate">
+              <Icon icon="solar:magnifer-linear" className="text-sm shrink-0" aria-hidden="true" />
+              <span className="truncate">Search or jump to...</span>
+            </span>
+            <kbd className="rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 text-[10px] font-mono text-gray-400 shrink-0">
+              Ctrl+K
+            </kbd>
+          </button>
 
-            {/* Global Search Dropdown */}
-            {showResults && searchQuery.trim() !== "" && (
-              <div className="absolute top-full left-0 w-80 mt-2 bg-surface border border-gray-200 rounded-xl2 shadow-card max-h-[30rem] overflow-y-auto z-50 p-3 space-y-4">
-                {isSearching ? (
-                  <div className="flex items-center justify-center py-6 text-gray-400 gap-2">
-                    <Icon icon="solar:spinner-bold" className="animate-spin text-lg text-brand-500" />
-                    <span className="text-xs font-medium">Mencari...</span>
-                  </div>
-                ) : (searchResults.invoices.length === 0 &&
-                  searchResults.clients.length === 0 &&
-                  searchResults.services.length === 0 &&
-                  searchResults.menus.length === 0) ? (
-                  <div className="text-center py-6 text-gray-400 text-xs font-medium">
-                    Tidak ada hasil ditemukan.
-                  </div>
-                ) : (
-                  <>
-                    {/* Menus Group */}
-                    {searchResults.menus.length > 0 && (
-                      <div>
-                        <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500 mb-2">
-                          <Icon icon="solar:map-point-bold-duotone" className="text-sm" /> Halaman
-                        </div>
-                        <div className="space-y-1.5">
-                          {searchResults.menus.map((menu) => (
-                            <Link
-                              key={menu.href}
-                              href={menu.href}
-                              onClick={() => {
-                                setShowResults(false);
-                                setSearchQuery("");
-                              }}
-                              className="flex items-center gap-3 p-2 rounded-xl hover:bg-brand-50 transition border border-transparent hover:border-brand-100"
-                            >
-                              <div className="w-7 h-7 rounded-lg bg-brand-100 flex items-center justify-center text-brand-600 shrink-0">
-                                <Icon icon={menu.icon} className="text-sm" />
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <p className="text-xs font-semibold text-gray-900 truncate">{menu.label}</p>
-                                <p className="text-xs text-gray-500 truncate">{menu.desc}</p>
-                              </div>
-                              <Icon icon="solar:arrow-right-linear" className="text-gray-300 text-sm shrink-0" />
-                            </Link>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Invoices Group */}
-                    {searchResults.invoices.length > 0 && (
-                      <div>
-                        <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500 mb-2">
-                          <Icon icon="solar:bill-list-bold-duotone" className="text-sm" /> Invoices
-                        </div>
-                        <div className="space-y-1.5">
-                          {searchResults.invoices.map((inv) => (
-                            <Link
-                              key={inv.id}
-                              href={`/invoices/${inv.id}`}
-                              onClick={() => {
-                                setShowResults(false);
-                                setSearchQuery("");
-                              }}
-                              className="block p-2 rounded-xl hover:bg-gray-50 transition border border-transparent hover:border-gray-100"
-                            >
-                              <div className="flex justify-between items-start">
-                                <div className="min-w-0 flex-1">
-                                  <p className="text-xs font-semibold text-gray-900 truncate">{inv.number}</p>
-                                  <p className="text-xs text-gray-500 mt-0.5 truncate">{inv.clientName}</p>
-                                </div>
-                                <div className="text-right ml-2 shrink-0">
-                                  <p className="text-xs font-semibold text-brand-600">
-                                    Rp {inv.total.toLocaleString("id-ID")}
-                                  </p>
-                                  <div className="inline-block mt-0.5 scale-90 origin-right">
-                                    <StatusBadge status={inv.status as any} />
-                                  </div>
-                                </div>
-                              </div>
-                            </Link>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Clients Group */}
-                    {searchResults.clients.length > 0 && (
-                      <div>
-                        <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500 mb-2">
-                          <Icon icon="solar:users-group-rounded-bold-duotone" className="text-sm" /> Clients
-                        </div>
-                        <div className="space-y-1.5">
-                          {searchResults.clients.map((cli) => (
-                            <Link
-                              key={cli.id}
-                              href={`/clients/detail?id=${cli.id}`}
-                              onClick={() => {
-                                setShowResults(false);
-                                setSearchQuery("");
-                              }}
-                              className="flex items-center gap-3 p-2 rounded-xl hover:bg-gray-50 transition border border-transparent hover:border-gray-100"
-                            >
-                              <div className="w-7 h-7 rounded-lg bg-brand-50 flex items-center justify-center text-brand-700 text-xs font-semibold shrink-0">
-                                {(cli.name || "C").charAt(0).toUpperCase()}
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <p className="text-xs font-semibold text-gray-900 truncate">{cli.name}</p>
-                                <p className="text-xs text-gray-500 truncate">{cli.company || "-"}</p>
-                              </div>
-                            </Link>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Services Group */}
-                    {searchResults.services.length > 0 && (
-                      <div>
-                        <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500 mb-2">
-                          <Icon icon="solar:box-bold-duotone" className="text-sm" /> Services
-                        </div>
-                        <div className="space-y-1.5">
-                          {searchResults.services.map((srv) => (
-                            <Link
-                              key={srv.id}
-                              href="/services"
-                              onClick={() => {
-                                setShowResults(false);
-                                setSearchQuery("");
-                              }}
-                              className="flex items-center justify-between p-2 rounded-xl hover:bg-gray-50 transition border border-transparent hover:border-gray-100"
-                            >
-                              <div className="min-w-0 flex-1 mr-2">
-                                <p className="text-xs font-semibold text-gray-900 truncate">{srv.name}</p>
-                              </div>
-                              <div className="text-right shrink-0">
-                                <p className="text-xs font-semibold text-gray-900">
-                                  Rp {srv.price.toLocaleString("id-ID")}
-                                </p>
-                              </div>
-                            </Link>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
+          <div className="flex items-center gap-2">
+            {pathname !== "/invoices/create" && (
+              <Link
+                href="/invoices/create"
+                className="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-brand-500 text-neutral-950 text-xs font-semibold hover:bg-brand-400 transition-colors"
+              >
+                <Icon icon="solar:add-circle-bold" className="text-sm" aria-hidden="true" />
+                <span>New Invoice</span>
+              </Link>
             )}
-          </div>
-
-          <div className="flex items-center gap-3">
             <Link
               href="/settings"
               aria-label={`Account settings for ${displayName || "your account"}`}
-              className="flex items-center gap-2 rounded-xl px-2 py-1 hover:bg-gray-50 transition-colors"
+              className="flex items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-gray-50 transition-colors"
             >
-              <div className="w-8 h-8 rounded-full bg-brand-100 flex items-center justify-center text-brand-300 text-xs font-semibold">
+              <div className="w-7 h-7 rounded-full bg-brand-100 flex items-center justify-center text-brand-300 text-xs font-semibold">
                 {(displayName || "?").charAt(0).toUpperCase()}
               </div>
-              <div className="hidden md:block leading-tight">
-                <p className="text-sm font-medium text-gray-800">{displayName || "Account"}</p>
-                <p className="text-xs text-gray-500">Settings</p>
+              <div className="hidden lg:block leading-tight">
+                <p className="text-xs font-medium text-gray-800">{displayName || "Account"}</p>
               </div>
             </Link>
           </div>
@@ -476,7 +355,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
           <nav
             id="mobile-nav"
             aria-label="Main"
-            className="md:hidden bg-surface border-b border-gray-100 px-3 py-3"
+            className="md:hidden bg-surface border-b border-gray-100 px-3 py-3 print:hidden"
           >
             {NAV_GROUPS.flatMap((g) => g.items).map((item) => {
               const active = isActive(item.href);
@@ -486,13 +365,13 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   onClick={() => setMobileMenuOpen(false)}
-                  className={`flex items-center gap-3 px-3 py-3 rounded-xl text-sm ${
+                  className={`flex items-center gap-3 px-3 py-3 rounded-lg text-sm ${
                     active
                       ? "bg-brand-50 text-brand-300 font-semibold"
                       : "text-gray-700 font-medium hover:bg-gray-50"
                   }`}
                 >
-                  <Icon icon={item.icon} className="text-lg" aria-hidden />
+                  <Icon icon={item.icon} className="text-lg" aria-hidden="true" />
                   {item.label}
                 </Link>
               );
@@ -502,16 +381,62 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                 setMobileMenuOpen(false);
                 handleLogout();
               }}
-              className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-medium text-red-600 hover:bg-red-50 cursor-pointer"
+              className="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm font-medium text-red-400 hover:bg-red-50 cursor-pointer"
             >
-              <Icon icon="solar:logout-3-bold-duotone" className="text-lg" aria-hidden />
+              <Icon icon="solar:logout-3-bold-duotone" className="text-lg" aria-hidden="true" />
               Logout
             </button>
           </nav>
         )}
 
-        <main className="p-5 md:p-8 flex-1">{children}</main>
+        <main className="p-4 md:p-6 flex-1 md:overflow-y-auto">{children}</main>
+
+        {/* Desktop Status Bar */}
+        <footer className="hidden md:flex h-7 shrink-0 items-center justify-between border-t border-gray-100 bg-surface px-4 text-[11px] text-gray-400 select-none print:hidden">
+          <span>FIM &middot; {currentTitle}</span>
+          <div className="flex items-center gap-3">
+            <span>Ctrl+K Search</span>
+            <span>Ctrl+B Sidebar</span>
+            <span>N New Invoice</span>
+            <button
+              type="button"
+              onClick={() => setShortcutsOpen(true)}
+              aria-label="Keyboard shortcuts"
+              title="Keyboard shortcuts (?)"
+              className="inline-flex items-center justify-center w-5 h-5 rounded border border-gray-200 bg-gray-50 font-mono text-[10px] text-gray-400 hover:text-gray-700 hover:border-gray-300 cursor-pointer"
+            >
+              ?
+            </button>
+          </div>
+        </footer>
       </div>
+
+      <CommandPalette isOpen={commandOpen} onClose={() => setCommandOpen(false)} />
+
+      <Modal
+        isOpen={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
+        title="Keyboard shortcuts"
+        maxWidth="sm"
+      >
+        <div className="space-y-2.5">
+          {SHORTCUTS.map((sc) => (
+            <div key={sc.desc} className="flex items-center justify-between text-xs">
+              <span className="text-gray-600">{sc.desc}</span>
+              <div className="flex items-center gap-1">
+                {sc.keys.map((k) => (
+                  <kbd
+                    key={k}
+                    className="rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 font-mono text-[11px] text-gray-700"
+                  >
+                    {k}
+                  </kbd>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </Modal>
     </div>
   );
 }
