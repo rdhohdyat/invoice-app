@@ -194,7 +194,7 @@ export default function SettingsPage() {
   useEffect(() => {
     if (loading || loadError) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      if ((e.ctrlKey || e.metaKey) && e.key?.toLowerCase() === "s") {
         e.preventDefault();
         if (!saving) handleSaveProfile();
       }

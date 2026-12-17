@@ -122,6 +122,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
     if (isAuthPage) return;
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!e.key) return;
       const key = e.key.toLowerCase();
 
       if ((e.ctrlKey || e.metaKey) && key === "k") {
