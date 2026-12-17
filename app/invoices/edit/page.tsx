@@ -89,9 +89,15 @@ function EditInvoiceContent() {
     setAccountHolder(targetInv.account_holder || "");
 
     const sub = Number(targetInv.subtotal) || 0;
+    const disc = Number(targetInv.discount) || 0;
     const tx = Number(targetInv.tax) || 0;
-    if (sub - Number(targetInv.discount) > 0) {
-      setTaxRate(Math.round((tx / (sub - Number(targetInv.discount))) * 100));
+    const storedRate = Number(targetInv.tax_rate) || 0;
+    if (storedRate > 0) {
+      setTaxRate(storedRate);
+    } else if (tx > 0 && sub - disc > 0) {
+      setTaxRate(Math.round((tx / (sub - disc)) * 100));
+    } else {
+      setTaxRate(0);
     }
 
     if (targetInv.invoice_items && targetInv.invoice_items.length > 0) {
@@ -148,45 +154,25 @@ function EditInvoiceContent() {
 
     setUpdating(true);
 
-    // 1. Update Invoice main record
-    const { error: invErr } = await supabase
-      .from("invoices")
-      .update({
+    const { data, error: rpcErr } = await supabase.rpc("update_invoice_with_items", {
+      p_invoice_id: invoiceId,
+      p_invoice: {
         client_id: selectedClientId,
+        status,
         date: invoiceDate,
         due_date: dueDate,
-        status,
-        subtotal,
         discount,
-        tax: taxAmount,
-        total,
+        tax_rate: taxRate,
         bank_name: bankName,
         account_number: accountNumber,
         account_holder: accountHolder,
         notes,
-      })
-      .eq("id", invoiceId);
+      },
+      p_items: items.map(({ description, quantity, price }) => ({ description, quantity, price })),
+    });
 
-    if (invErr) {
-      showToast(invErr.message || "Gagal memperbarui invoice.", "error");
-      setUpdating(false);
-      return;
-    }
-
-    // 2. Refresh Invoice Items (Delete existing & re-insert)
-    await supabase.from("invoice_items").delete().eq("invoice_id", invoiceId);
-
-    const newItemsPayload = items.map((it) => ({
-      invoice_id: invoiceId,
-      description: it.description,
-      quantity: it.quantity,
-      price: it.price,
-    }));
-
-    const { error: itemsErr } = await supabase.from("invoice_items").insert(newItemsPayload);
-
-    if (itemsErr) {
-      showToast(itemsErr.message || "Gagal memperbarui item invoice.", "error");
+    if (rpcErr || !data) {
+      showToast(rpcErr?.message || "Gagal memperbarui invoice.", "error");
     } else {
       showToast(`Invoice ${invoiceNumber} berhasil diperbarui!`, "success");
       router.push(`/invoices/${invoiceId}`);

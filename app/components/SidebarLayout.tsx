@@ -55,7 +55,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
   const [searchResults, setSearchResults] = useState<{
     invoices: Array<{ id: string; number: string; clientName: string; total: number; status: string }>;
     clients: Array<{ id: string; name: string; company: string }>;
-    services: Array<{ id: string; title: string; price: number }>;
+    services: Array<{ id: string; name: string; price: number }>;
     menus: typeof NAV_MENUS;
   }>({ invoices: [], clients: [], services: [], menus: [] });
 
@@ -163,9 +163,9 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
             .limit(5),
           supabase
             .from("services")
-            .select("id, title, price")
+            .select("id, name, price")
             .eq("user_id", user.id)
-            .ilike("title", `%${query}%`)
+            .ilike("name", `%${query}%`)
             .limit(5),
         ]);
 
@@ -436,7 +436,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
                               className="flex items-center justify-between p-2 rounded-xl hover:bg-gray-50 transition border border-transparent hover:border-gray-100"
                             >
                               <div className="min-w-0 flex-1 mr-2">
-                                <p className="text-xs font-semibold text-gray-900 truncate">{srv.title}</p>
+                                <p className="text-xs font-semibold text-gray-900 truncate">{srv.name}</p>
                               </div>
                               <div className="text-right shrink-0">
                                 <p className="text-xs font-semibold text-gray-900">

@@ -14,7 +14,6 @@ export interface InvoicePDFData {
   date: string;
   dueDate: string;
   companyName: string;
-  companySubtitle: string;
   companyEmail: string;
   companyPhone: string;
   clientName: string;
@@ -206,9 +205,8 @@ export const InvoicePDFDocument: React.FC<{ data: InvoicePDFData }> = ({ data })
           <Image src="/logo.png" style={styles.headerLogo} />
           <View>
             <Text style={styles.brandTitle}>{data.companyName}</Text>
-            <Text style={styles.companyText}>{data.companySubtitle}</Text>
-            <Text style={styles.companyText}>{data.companyEmail}</Text>
-            <Text style={styles.companyText}>{data.companyPhone}</Text>
+            {data.companyEmail ? <Text style={styles.companyText}>{data.companyEmail}</Text> : null}
+            {data.companyPhone ? <Text style={styles.companyText}>{data.companyPhone}</Text> : null}
           </View>
         </View>
         <View>
@@ -282,13 +280,15 @@ export const InvoicePDFDocument: React.FC<{ data: InvoicePDFData }> = ({ data })
 
       {/* Footer Info */}
       <View style={styles.footerGrid}>
-        <View style={{ width: "48%" }}>
-          <Text style={styles.label}>Payment Information</Text>
-          <Text style={styles.valueText}>{data.bankName}</Text>
-          <Text style={styles.valueText}>{data.accountNumber}</Text>
-          <Text style={styles.valueText}>{data.accountHolder}</Text>
-        </View>
-        <View style={{ width: "48%" }}>
+        {Boolean(data.bankName && data.accountNumber && data.accountHolder) && (
+          <View style={{ width: "48%" }}>
+            <Text style={styles.label}>Payment Information</Text>
+            <Text style={styles.valueText}>{data.bankName}</Text>
+            <Text style={styles.valueText}>{data.accountNumber}</Text>
+            <Text style={styles.valueText}>{data.accountHolder}</Text>
+          </View>
+        )}
+        <View style={{ width: data.bankName && data.accountNumber && data.accountHolder ? "48%" : "100%" }}>
           <Text style={styles.label}>Notes</Text>
           <Text style={styles.valueText}>{data.notes}</Text>
         </View>

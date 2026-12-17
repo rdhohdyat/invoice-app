@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, Suspense } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Icon } from "@iconify/react";
 import { Button, StatusBadge, Input, Modal, useToast } from "@/app/components/ui";
 import { createClient } from "@/utils/supabase/client";
@@ -28,6 +28,7 @@ interface ClientInvoice {
 }
 
 function ClientDetailContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const clientId = searchParams.get("id");
 
@@ -59,9 +60,7 @@ function ClientDetailContent() {
     setLoading(true);
 
     if (!clientId) {
-      setClient(null);
-      setInvoices([]);
-      setLoading(false);
+      router.replace("/clients");
       return;
     }
 
@@ -135,7 +134,7 @@ function ClientDetailContent() {
     }
 
     setLoading(false);
-  }, [clientId, supabase, showToast]);
+  }, [clientId, router, supabase, showToast]);
 
   useEffect(() => {
     fetchClientDetails();
