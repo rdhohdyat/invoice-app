@@ -284,7 +284,7 @@ export default function SidebarLayout({ children }: { children: React.ReactNode 
               className="md:hidden h-11 min-w-[44px] px-3 rounded-lg bg-surface border border-gray-200 flex items-center justify-center gap-1.5 text-xs font-medium text-gray-700"
             >
               <Icon
-                icon={mobileMenuOpen ? "solar:close-circle-linear" : "solar:hamburger-menu-linear"}
+                icon={mobileMenuOpen ? "solar:close-bold" : "solar:hamburger-menu-linear"}
                 className="text-lg text-gray-600"
                 aria-hidden="true"
               />

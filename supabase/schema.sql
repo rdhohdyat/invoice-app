@@ -199,6 +199,9 @@ DECLARE
   v_discount NUMERIC := GREATEST(COALESCE((p_invoice->>'discount')::NUMERIC, 0), 0);
   v_tax_rate NUMERIC := GREATEST(COALESCE((p_invoice->>'tax_rate')::NUMERIC, 0), 0);
   v_project_name TEXT := NULLIF(TRIM(COALESCE(p_invoice->>'project_name', '')), '');
+  v_client_id_text TEXT := NULLIF(TRIM(COALESCE(p_invoice->>'client_id', '')), '');
+  v_client_name TEXT := NULLIF(TRIM(COALESCE(p_invoice->>'client_name', '')), '');
+  v_client_id UUID;
   v_subtotal NUMERIC;
   v_tax NUMERIC;
   v_seq INT;
@@ -207,10 +210,30 @@ BEGIN
   IF v_user IS NULL THEN
     RAISE EXCEPTION 'Not authenticated';
   END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM clients WHERE id = (p_invoice->>'client_id')::UUID AND user_id = v_user
-  ) THEN
-    RAISE EXCEPTION 'Client tidak ditemukan';
+
+  IF v_client_id_text IS NOT NULL THEN
+    v_client_id := v_client_id_text::UUID;
+    IF NOT EXISTS (
+      SELECT 1 FROM clients WHERE id = v_client_id AND user_id = v_user
+    ) THEN
+      RAISE EXCEPTION 'Client tidak ditemukan';
+    END IF;
+  ELSE
+    IF v_client_name IS NULL THEN
+      RAISE EXCEPTION 'Client wajib diisi';
+    END IF;
+
+    SELECT id INTO v_client_id
+    FROM clients
+    WHERE user_id = v_user AND LOWER(TRIM(name)) = LOWER(v_client_name)
+    ORDER BY created_at ASC
+    LIMIT 1;
+
+    IF v_client_id IS NULL THEN
+      INSERT INTO clients (user_id, name)
+      VALUES (v_user, v_client_name)
+      RETURNING id INTO v_client_id;
+    END IF;
   END IF;
 
   v_subtotal := invoice_items_subtotal(p_items);
@@ -227,7 +250,7 @@ BEGIN
     bank_name, account_number, account_holder, notes
   ) VALUES (
     v_user,
-    (p_invoice->>'client_id')::UUID,
+    v_client_id,
     v_project_name,
     'INV-' || v_year || '-' || LPAD(v_seq::TEXT, 4, '0'),
     COALESCE(p_invoice->>'status', 'draft'),
@@ -258,6 +281,9 @@ DECLARE
   v_discount NUMERIC := GREATEST(COALESCE((p_invoice->>'discount')::NUMERIC, 0), 0);
   v_tax_rate NUMERIC := GREATEST(COALESCE((p_invoice->>'tax_rate')::NUMERIC, 0), 0);
   v_project_name TEXT := NULLIF(TRIM(COALESCE(p_invoice->>'project_name', '')), '');
+  v_client_id_text TEXT := NULLIF(TRIM(COALESCE(p_invoice->>'client_id', '')), '');
+  v_client_name TEXT := NULLIF(TRIM(COALESCE(p_invoice->>'client_name', '')), '');
+  v_client_id UUID;
   v_subtotal NUMERIC;
   v_tax NUMERIC;
   v_inv invoices;
@@ -268,17 +294,37 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM invoices WHERE id = p_invoice_id AND user_id = v_user) THEN
     RAISE EXCEPTION 'Invoice tidak ditemukan';
   END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM clients WHERE id = (p_invoice->>'client_id')::UUID AND user_id = v_user
-  ) THEN
-    RAISE EXCEPTION 'Client tidak ditemukan';
+
+  IF v_client_id_text IS NOT NULL THEN
+    v_client_id := v_client_id_text::UUID;
+    IF NOT EXISTS (
+      SELECT 1 FROM clients WHERE id = v_client_id AND user_id = v_user
+    ) THEN
+      RAISE EXCEPTION 'Client tidak ditemukan';
+    END IF;
+  ELSE
+    IF v_client_name IS NULL THEN
+      RAISE EXCEPTION 'Client wajib diisi';
+    END IF;
+
+    SELECT id INTO v_client_id
+    FROM clients
+    WHERE user_id = v_user AND LOWER(TRIM(name)) = LOWER(v_client_name)
+    ORDER BY created_at ASC
+    LIMIT 1;
+
+    IF v_client_id IS NULL THEN
+      INSERT INTO clients (user_id, name)
+      VALUES (v_user, v_client_name)
+      RETURNING id INTO v_client_id;
+    END IF;
   END IF;
 
   v_subtotal := invoice_items_subtotal(p_items);
   v_tax := ROUND(GREATEST(0, v_subtotal - v_discount) * v_tax_rate / 100);
 
   UPDATE invoices SET
-    client_id = (p_invoice->>'client_id')::UUID,
+    client_id = v_client_id,
     project_name = v_project_name,
     status = COALESCE(p_invoice->>'status', status),
     date = (p_invoice->>'date')::DATE,

@@ -213,7 +213,7 @@ export default function DashboardPage() {
           <p className="text-sm text-gray-500 mt-1">{summary}</p>
         </div>
         <Link href="/invoices/create" tabIndex={-1}>
-          <Button variant="primary" icon="solar:add-circle-bold">
+          <Button variant="primary" icon="solar:add-bold">
             Create Invoice
           </Button>
         </Link>

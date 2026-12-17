@@ -29,7 +29,7 @@ const QUICK_ACTIONS: PaletteItem[] = [
     label: "Create Invoice",
     subtitle: "Create a new invoice",
     meta: "N",
-    icon: "solar:add-circle-bold-duotone",
+    icon: "solar:add-bold",
     href: "/invoices/create",
   },
   {

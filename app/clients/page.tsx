@@ -241,7 +241,7 @@ export default function ClientsPage() {
           <p className="text-sm text-gray-400 mt-0.5">Manage your clients and their information.</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="primary" icon="solar:add-circle-bold" onClick={openAddModal}>
+          <Button variant="primary" icon="solar:add-bold" onClick={openAddModal}>
             Add Client
           </Button>
         </div>
@@ -331,7 +331,7 @@ export default function ClientsPage() {
               {isFiltering ? "No clients match your search or filter." : "No clients yet. Click Add Client to create your first one."}
             </p>
             {!isFiltering && (
-              <Button variant="primary" size="sm" className="mt-4" icon="solar:add-circle-bold" onClick={openAddModal}>
+              <Button variant="primary" size="sm" className="mt-4" icon="solar:add-bold" onClick={openAddModal}>
                 Add Client
               </Button>
             )}
@@ -515,7 +515,7 @@ export default function ClientsPage() {
                 },
                 {
                   label: "Create Invoice",
-                  icon: "solar:add-circle-bold",
+                  icon: "solar:add-bold",
                   onClick: () => router.push("/invoices/create"),
                 },
                 {

@@ -5,11 +5,11 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { Icon } from "@iconify/react";
-import { Button, Input, Select, useToast } from "@/app/components/ui";
+import { Button, ComboboxOption, CreatableCombobox, Input, Select, useToast } from "@/app/components/ui";
 import { InvoicePreviewCard } from "@/app/components/InvoicePreviewCard";
 import { InvoicePDFData } from "@/app/components/InvoicePDFDocument";
 import { useAuth } from "@/app/providers/AuthProvider";
-import { queryKeys, useClients, useInvoiceDetail, useInvoices, useProfile } from "@/app/lib/queries";
+import { queryKeys, useClients, useInvoiceDetail, useInvoices, useProfile, useServices } from "@/app/lib/queries";
 import { InvoiceStatus } from "@/app/lib/types";
 
 interface InvoiceLineItem {
@@ -27,6 +27,7 @@ function EditInvoiceContent() {
   const queryClient = useQueryClient();
   const { user, loading: authLoading, supabase } = useAuth();
   const { data: rawClients } = useClients();
+  const { data: rawServices } = useServices();
   const { data: profile } = useProfile();
   const { data: rawInvoices, isLoading: invoicesLoading } = useInvoices();
 
@@ -41,12 +42,37 @@ function EditInvoiceContent() {
     () => [...(rawClients ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
     [rawClients]
   );
+  const services = useMemo(
+    () => [...(rawServices ?? [])].sort((a, b) => a.name.localeCompare(b.name)),
+    [rawServices]
+  );
+
+  const clientOptions = useMemo<ComboboxOption[]>(
+    () =>
+      clients.map((c) => ({
+        id: c.id,
+        label: c.name,
+        sublabel: c.company || undefined,
+      })),
+    [clients]
+  );
+
+  const serviceOptions = useMemo<ComboboxOption[]>(
+    () =>
+      services.map((s) => ({
+        id: s.id,
+        label: s.name,
+        sublabel: `Rp ${(Number(s.price) || 0).toLocaleString("id-ID")}`,
+      })),
+    [services]
+  );
 
   const [updating, setUpdating] = useState<boolean>(false);
 
   const [invoiceId, setInvoiceId] = useState<string>("");
   const [invoiceNumber, setInvoiceNumber] = useState<string>("INV-2026-001");
   const [selectedClientId, setSelectedClientId] = useState<string>("");
+  const [clientInput, setClientInput] = useState<string>("");
   const [projectName, setProjectName] = useState<string>("");
   const [invoiceDate, setInvoiceDate] = useState<string>("");
   const [dueDate, setDueDate] = useState<string>("");
@@ -87,6 +113,7 @@ function EditInvoiceContent() {
     setInvoiceId(targetInv.id);
     setInvoiceNumber(targetInv.number);
     setSelectedClientId(targetInv.client_id || "");
+    setClientInput(targetInv.clients?.name || "");
     setProjectName(targetInv.project_name || "");
     setInvoiceDate(targetInv.date);
     setDueDate(targetInv.due_date);
@@ -166,7 +193,7 @@ function EditInvoiceContent() {
     companyName: businessProfile.companyName,
     companyEmail: businessProfile.companyEmail,
     companyPhone: businessProfile.companyPhone,
-    clientName: selectedClient?.name || "Unspecified Client",
+    clientName: selectedClient?.name || clientInput.trim() || "Unspecified Client",
     clientEmail: selectedClient?.email || "-",
     clientAddress: selectedClient?.address || "-",
     items: items.map(({ description, quantity, price }) => ({ description, quantity, price })),
@@ -180,10 +207,26 @@ function EditInvoiceContent() {
     notes,
   };
 
+  const handleItemDescriptionChange = (id: string, value: string, selectedOption?: ComboboxOption) => {
+    const srv = selectedOption ? services.find((s) => s.id === selectedOption.id) : undefined;
+    setItems((prev) =>
+      prev.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              description: value,
+              price: srv ? Number(srv.price) || 0 : item.price,
+            }
+          : item
+      )
+    );
+  };
+
   const handleUpdateInvoice = async () => {
     if (!invoiceId) return;
-    if (!selectedClientId) {
-      showToast("Pilih Client terlebih dahulu.", "warning");
+    const trimmedClient = clientInput.trim();
+    if (!selectedClientId && !trimmedClient) {
+      showToast("Pilih atau ketik nama client terlebih dahulu.", "warning");
       return;
     }
 
@@ -192,7 +235,8 @@ function EditInvoiceContent() {
     const { data, error: rpcErr } = await supabase.rpc("update_invoice_with_items", {
       p_invoice_id: invoiceId,
       p_invoice: {
-        client_id: selectedClientId,
+        client_id: selectedClientId || null,
+        client_name: selectedClientId ? null : trimmedClient,
         project_name: projectName.trim() || null,
         status,
         date: invoiceDate,
@@ -213,7 +257,12 @@ function EditInvoiceContent() {
       showToast(`Invoice ${invoiceNumber} berhasil diperbarui!`, "success");
       queryClient.invalidateQueries({ queryKey: queryKeys.invoices(user?.id) });
       queryClient.invalidateQueries({ queryKey: queryKeys.invoiceDetail(invoiceId) });
-      queryClient.invalidateQueries({ queryKey: queryKeys.clientDetail(selectedClientId) });
+      if (!selectedClientId) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.clients(user?.id) });
+      }
+      if (data.client_id) {
+        queryClient.invalidateQueries({ queryKey: queryKeys.clientDetail(data.client_id) });
+      }
       router.push(`/invoices/${invoiceId}`);
     }
     setUpdating(false);
@@ -286,18 +335,18 @@ function EditInvoiceContent() {
               <Input label="Invoice Number" value={invoiceNumber} disabled />
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1.5">Client *</label>
-                <select
-                  value={selectedClientId}
-                  onChange={(e) => setSelectedClientId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
-                >
-                  <option value="">-- Select Client --</option>
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name} {c.company ? `(${c.company})` : ""}
-                    </option>
-                  ))}
-                </select>
+                <CreatableCombobox
+                  aria-label="Client"
+                  value={clientInput}
+                  options={clientOptions}
+                  allowCreateHint={true}
+                  placeholder="Pilih atau ketik nama client..."
+                  emptyMessage="Ketik nama client baru"
+                  onChange={(val, opt) => {
+                    setClientInput(val);
+                    setSelectedClientId(opt?.id || "");
+                  }}
+                />
               </div>
               <Input
                 label="Invoice Date"
@@ -336,51 +385,68 @@ function EditInvoiceContent() {
 
           {/* Invoice Items */}
           <div className="bg-surface border border-gray-100 rounded-xl2 shadow-soft p-5">
-            <h3 className="font-semibold text-gray-900 text-sm mb-4">Invoice Items</h3>
-            <div className="hidden sm:grid grid-cols-12 gap-2 text-xs font-medium text-gray-400 px-1 mb-2">
-              <span className="col-span-5">Description</span>
-              <span className="col-span-2">Quantity</span>
-              <span className="col-span-2">Price</span>
-              <span className="col-span-2">Total</span>
-              <span className="col-span-1 text-right">Action</span>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-semibold text-gray-900 text-sm">Invoice Items</h3>
+              {services.length > 0 && (
+                <span className="text-xs text-gray-400">Pilih dari Master Service atau ketik manual</span>
+              )}
             </div>
-            <div className="space-y-2.5">
-              {items.map((item) => (
-                <div key={item.id} className="grid grid-cols-12 gap-2 items-center">
-                  <input
-                    type="text"
-                    value={item.description}
-                    placeholder="Item description"
-                    onChange={(e) => handleItemChange(item.id, "description", e.target.value)}
-                    className="col-span-12 sm:col-span-5 px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
-                  />
-                  <input
-                    type="number"
-                    min="1"
-                    value={item.quantity}
-                    onChange={(e) =>
-                      handleItemChange(item.id, "quantity", Math.max(1, parseInt(e.target.value) || 1))
-                    }
-                    className="col-span-4 sm:col-span-2 px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200 text-center"
-                  />
-                  <input
-                    type="number"
-                    value={item.price}
-                    onChange={(e) =>
-                      handleItemChange(item.id, "price", parseInt(e.target.value) || 0)
-                    }
-                    className="col-span-5 sm:col-span-2 px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand-200"
-                  />
-                  <span className="col-span-2 sm:col-span-2 text-sm font-medium text-gray-700 px-1">
-                    Rp{(item.quantity * item.price).toLocaleString("id-ID")}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveItem(item.id)}
-                    className="col-span-1 text-gray-300 hover:text-red-500 p-1 rounded hover:bg-gray-100 flex items-center justify-center"
-                  >
-                    <Icon icon="solar:trash-bin-trash-linear" />
-                  </button>
+
+            <div className="space-y-3">
+              {items.map((item, index) => (
+                <div key={item.id} className="p-3 bg-gray-50/70 rounded-lg border border-gray-100 space-y-2">
+                  <div>
+                    <CreatableCombobox
+                      aria-label={`Item ${index + 1} description`}
+                      value={item.description}
+                      options={serviceOptions}
+                      allowCreateHint={false}
+                      placeholder="Pilih dari Service atau ketik item baru..."
+                      emptyMessage="Lanjut isi harga untuk item baru"
+                      onChange={(val, opt) => handleItemDescriptionChange(item.id, val, opt)}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-12 gap-2 items-center pt-1">
+                    <div className="col-span-4 sm:col-span-3">
+                      <label className="block text-[10px] text-gray-400 mb-0.5">Qty</label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={item.quantity}
+                        onChange={(e) =>
+                          handleItemChange(item.id, "quantity", Math.max(1, parseInt(e.target.value) || 1))
+                        }
+                        className="w-full px-3 py-1.5 rounded-lg border border-gray-200 text-sm bg-surface text-center focus:outline-none focus:ring-2 focus:ring-brand-200"
+                      />
+                    </div>
+                    <div className="col-span-7 sm:col-span-5">
+                      <label className="block text-[10px] text-gray-400 mb-0.5">Harga Satuan (Rp)</label>
+                      <input
+                        type="number"
+                        value={item.price}
+                        onChange={(e) =>
+                          handleItemChange(item.id, "price", parseInt(e.target.value) || 0)
+                        }
+                        className="w-full px-3 py-1.5 rounded-lg border border-gray-200 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-brand-200"
+                      />
+                    </div>
+                    <div className="col-span-12 sm:col-span-4 flex items-center justify-between pt-2 sm:pt-0">
+                      <div>
+                        <span className="block text-[10px] text-gray-400">Total Item</span>
+                        <span className="text-sm font-semibold text-gray-800">
+                          Rp {(item.quantity * item.price).toLocaleString("id-ID")}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveItem(item.id)}
+                        className="text-gray-400 hover:text-red-500 p-1.5 rounded-lg hover:bg-gray-200 cursor-pointer"
+                      >
+                        <Icon icon="solar:trash-bin-trash-linear" className="text-lg" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
               ))}
             </div>
@@ -390,7 +456,7 @@ function EditInvoiceContent() {
               variant="secondary"
               size="sm"
               className="mt-4"
-              icon="solar:add-circle-bold"
+              icon="solar:add-bold"
               onClick={handleAddItem}
             >
               Add Item
@@ -479,15 +545,18 @@ function EditInvoiceContent() {
               </div>
             </div>
 
-            <Button
-              variant="primary"
-              size="sm"
-              className="w-full mt-5"
-              isLoading={updating}
-              onClick={handleUpdateInvoice}
-            >
-              Update Invoice
-            </Button>
+            <div className="flex justify-end mt-5">
+              <Button
+                variant="primary"
+                size="sm"
+                className="w-full sm:w-auto"
+                icon="solar:disk-bold"
+                isLoading={updating}
+                onClick={handleUpdateInvoice}
+              >
+                Update Invoice
+              </Button>
+            </div>
           </div>
         </div>
 
